@@ -46,6 +46,7 @@ import { useToast } from './contexts/ToastContext';
 import { useConfirm } from './contexts/ConfirmContext';
 import { BankAccounts } from './components/Financial/BankAccounts';
 import { UpdateModal } from './components/UpdateModal';
+import { WhatsNewModal } from './components/WhatsNewModal';
 
 
 const SAFE_DEFAULT_SETTINGS: AppSettings = {
@@ -1725,6 +1726,9 @@ Obs: ${of.description || 'Sem observações'}`;
         )}
         {currentUser && (
           <UpdateModal user={currentUser} />
+        )}
+        {currentUser && !showPrivacyModal && (
+          <WhatsNewModal isPremium={!!currentUser.isPremium} onUpgrade={() => setView('PAYMENT')} />
         )}
         <UpgradeModal
           isOpen={upgradeModal.open}
