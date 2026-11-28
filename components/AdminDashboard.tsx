@@ -14,6 +14,7 @@ import { isBlackFridayActive } from '../utils/blackFriday';
 import { FREE_MONTHLY_FREIGHTS } from '../utils/freePlan';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmContext';
+import { isOfferExpired, formatWhatsapp, normalizeWhatsapp } from '../utils/partners';
 
 interface AdminDashboardProps {
     onBack: () => void;
@@ -524,6 +525,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
         } finally {
             setIsSavingOffer(false);
         }
+    };
+
+    // WhatsApp do lead; para pedidos antigos (sem telefone), usa o telefone
+    // que o usuário cadastrou nos dados do emissor, se tiver.
+    const leadPhone = (lead: PartnerLead) => {
+        if (lead.user_phone) return { phone: normalizeWhatsapp(lead.user_phone), fromProfile: false };
+        const fallback = phones.get(lead.user_id);
+        return fallback ? { phone: normalizeWhatsapp(fallback), fromProfile: true } : { phone: '', fromProfile: false };
+    };
+
+    const leadSummary = (lead: PartnerLead) => {
+        const offerTitle = lead.offer_id ? offerLookup.get(lead.offer_id)?.title : undefined;
+        return { offerTitle, partner: partnerLookup.get(lead.partner_id) };
+    };
+
+    const handleLeadWhatsappUser = (lead: PartnerLead) => {
+        const { phone } = leadPhone(lead);
+        if (!phone) return;
+        const { offerTitle, partner } = leadSummary(lead);
+        const firstName = (lead.user_name || '').split(' ')[0];
+        const message = `Olá${firstName ? ' ' + firstName : ''}! Aqui é do Control Frete. Vi que você se interessou pelo benefício${offerTitle ? ` "${offerTitle}"` : ''}${partner ? ` da ${partner.name}` : ''}. Posso te ajudar?`;
+        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
+    };
+
+    const handleLeadSendToPartner = (lead: PartnerLead) => {
+        const { offerTitle, partner } = leadSummary(lead);
+        if (!partner?.whatsapp_phone) return;
+        const lines = [
+            `Olá! Novo cliente do Control Frete Parceiros${offerTitle ? ` interessado em "${offerTitle}"` : ''}:`,
+            `Nome: ${lead.user_name || '—'}`,
+            leadPhone(lead).phone ? `WhatsApp: ${formatWhatsapp(leadPhone(lead).phone)}` : null,
+            lead.user_partner_code ? `Código Control Frete: ${lead.user_partner_code}` : null,
+        ].filter(Boolean);
+        window.open(`https://wa.me/${partner.whatsapp_phone}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
     };
 
     const handleSaveLead = async () => {
@@ -1410,11 +1445,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                                             >
                                                 <div className="min-w-0">
                                                     <div className="text-white text-sm font-bold truncate">{offer.title}</div>
-                                                    <div className="text-[10px] text-slate-500">{partnerLookup.get(offer.partner_id)?.name || 'Parceiro removido'}</div>
+                                                    <div className="text-[10px] text-slate-500">
+                                                        {partnerLookup.get(offer.partner_id)?.name || 'Parceiro removido'}
+                                                        {offer.valid_until ? ` • até ${new Date(offer.valid_until + 'T00:00:00').toLocaleDateString('pt-BR')}` : ''}
+                                                    </div>
                                                 </div>
-                                                <span className={`text-[10px] font-bold px-2 py-1 border rounded-sm shrink-0 ${offer.is_active ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-white/5 text-slate-400 border-white/10'}`}>
-                                                    {offer.is_active ? 'Ativa' : 'Inativa'}
-                                                </span>
+                                                {offer.is_active && isOfferExpired(offer.valid_until) ? (
+                                                    <span className="text-[10px] font-bold px-2 py-1 border rounded-sm shrink-0 bg-red-500/10 text-red-400 border-red-500/20" title="Passou da data de validade: não aparece mais no app">
+                                                        Vencida
+                                                    </span>
+                                                ) : (
+                                                    <span className={`text-[10px] font-bold px-2 py-1 border rounded-sm shrink-0 ${offer.is_active ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-white/5 text-slate-400 border-white/10'}`}>
+                                                        {offer.is_active ? 'Ativa' : 'Inativa'}
+                                                    </span>
+                                                )}
                                             </div>
                                         ))}
                                         {partnerOffers.length === 0 && (
@@ -1441,6 +1485,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                                                 <div className="text-[10px] text-slate-500">
                                                     {lead.offer_id ? (offerLookup.get(lead.offer_id)?.title || 'Oferta removida') : 'Sem oferta'}
                                                     {lead.user_partner_code ? ` • ${lead.user_partner_code}` : ''}
+                                                    {leadPhone(lead).phone ? ` • ${formatWhatsapp(leadPhone(lead).phone)}` : ''}
                                                     {' • '}{formatDate(lead.created_at)}
                                                 </div>
                                             </div>
@@ -1911,10 +1956,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                         </h3>
                         <div className="bg-[#0B1F33] p-4 border border-white/5 mb-4 rounded-md text-xs text-slate-300 space-y-1">
                             <div><span className="text-slate-500">Usuário:</span> {editingLead.user_name || '—'} {editingLead.user_partner_code ? `(${editingLead.user_partner_code})` : ''}</div>
+                            <div><span className="text-slate-500">E-mail:</span> {userLookup.get(editingLead.user_id)?.email || '—'}</div>
+                            <div><span className="text-slate-500">WhatsApp:</span> {leadPhone(editingLead).phone
+                                ? <>{formatWhatsapp(leadPhone(editingLead).phone)}{leadPhone(editingLead).fromProfile && <span className="text-slate-500"> (do cadastro do emissor)</span>}</>
+                                : 'não informado'}</div>
                             <div><span className="text-slate-500">Parceiro:</span> {partnerLookup.get(editingLead.partner_id)?.name || '—'}</div>
                             <div><span className="text-slate-500">Oferta:</span> {editingLead.offer_id ? (offerLookup.get(editingLead.offer_id)?.title || '—') : '—'}</div>
                             <div><span className="text-slate-500">Data:</span> {formatDate(editingLead.created_at)}</div>
                         </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
+                                <button
+                                    onClick={() => handleLeadWhatsappUser(editingLead)}
+                                    disabled={!leadPhone(editingLead).phone}
+                                    title={leadPhone(editingLead).phone ? '' : 'Este lead não tem WhatsApp'}
+                                    className="flex items-center justify-center gap-2 px-3 py-2.5 text-[11px] uppercase font-bold border border-green-500/30 text-green-400 hover:bg-green-500/10 rounded-md disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                    <MessageCircle className="w-4 h-4" /> Chamar motorista
+                                </button>
+                                <button
+                                    onClick={() => handleLeadSendToPartner(editingLead)}
+                                    disabled={!partnerLookup.get(editingLead.partner_id)?.whatsapp_phone}
+                                    title={partnerLookup.get(editingLead.partner_id)?.whatsapp_phone ? '' : 'Parceiro sem WhatsApp cadastrado'}
+                                    className="flex items-center justify-center gap-2 px-3 py-2.5 text-[11px] uppercase font-bold border border-pink-500/30 text-pink-400 hover:bg-pink-500/10 rounded-md disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                    <Handshake className="w-4 h-4" /> Enviar ao parceiro
+                                </button>
+                            </div>
                         <div className="space-y-4">
                             <div>
                                 <label className="text-[10px] uppercase font-bold text-slate-500">Status</label>

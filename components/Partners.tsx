@@ -9,6 +9,7 @@ import {
     FileText, Package, Disc, Tag, Sparkles
 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
+import { isOfferExpired, isValidWhatsapp, normalizeWhatsapp, formatWhatsapp } from '../utils/partners';
 
 interface PartnersProps {
     user: User;
@@ -40,6 +41,10 @@ export const Partners: React.FC<PartnersProps> = ({ user, onBack }) => {
     const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
     const [sendingOfferId, setSendingOfferId] = useState<string | null>(null);
     const [codeCopied, setCodeCopied] = useState(false);
+    // Janela que pede o WhatsApp antes de registrar o interesse.
+    const [phoneRequest, setPhoneRequest] = useState<{ partner: Partner; offer: PartnerOffer } | null>(null);
+    const [phoneInput, setPhoneInput] = useState('');
+    const [phoneError, setPhoneError] = useState(false);
     const { error: showError, success: showSuccess } = useToast();
 
     useEffect(() => {
@@ -71,7 +76,7 @@ export const Partners: React.FC<PartnersProps> = ({ user, onBack }) => {
         return ['Todos', ...Array.from(set)];
     }, [partners]);
 
-    const getPartnerOffers = (partnerId: string) => offers.filter(o => o.partner_id === partnerId && o.is_active);
+    const getPartnerOffers = (partnerId: string) => offers.filter(o => o.partner_id === partnerId && o.is_active && !isOfferExpired(o.valid_until));
 
     const filteredPartners = useMemo(() => {
         return partners.filter(p => {
@@ -90,7 +95,26 @@ export const Partners: React.FC<PartnersProps> = ({ user, onBack }) => {
         setTimeout(() => setCodeCopied(false), 2000);
     };
 
-    const handleSendInterest = async (partner: Partner, offer: PartnerOffer) => {
+    const openPhoneRequest = (partner: Partner, offer: PartnerOffer) => {
+        // Sugere o último WhatsApp que a pessoa já informou em outro pedido.
+        const lastPhone = [...myLeads].reverse().find(l => l.user_phone)?.user_phone;
+        setPhoneInput(lastPhone ? formatWhatsapp(lastPhone) : '');
+        setPhoneError(false);
+        setPhoneRequest({ partner, offer });
+    };
+
+    const handleConfirmPhone = async () => {
+        if (!phoneRequest) return;
+        if (!isValidWhatsapp(phoneInput)) {
+            setPhoneError(true);
+            return;
+        }
+        const { partner, offer } = phoneRequest;
+        setPhoneRequest(null);
+        await handleSendInterest(partner, offer, normalizeWhatsapp(phoneInput));
+    };
+
+    const handleSendInterest = async (partner: Partner, offer: PartnerOffer, phone: string) => {
         setSendingOfferId(offer.id);
         try {
             const { error } = await supabase.from('partner_leads').insert([{
@@ -98,15 +122,16 @@ export const Partners: React.FC<PartnersProps> = ({ user, onBack }) => {
                 partner_id: partner.id,
                 offer_id: offer.id,
                 user_name: user.name,
+                user_phone: phone,
                 user_partner_code: user.partner_code,
                 status: 'novo',
             }]);
             if (error) throw error;
             setMyLeads(prev => [...prev, {
-                id: 'temp', user_id: user.id, partner_id: partner.id, offer_id: offer.id,
+                id: 'temp', user_id: user.id, partner_id: partner.id, offer_id: offer.id, user_phone: phone,
                 status: 'novo', created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
             }]);
-            showSuccess('Seu interesse foi registrado.');
+            showSuccess('Pronto! Vamos te chamar no WhatsApp com o benefício.');
         } catch (error: any) {
             console.error('Error registering lead:', error);
             showError('Erro ao registrar interesse: ' + error.message);
@@ -325,7 +350,7 @@ export const Partners: React.FC<PartnersProps> = ({ user, onBack }) => {
                                                 fullWidth
                                                 variant={alreadySent ? 'success' : 'primary'}
                                                 disabled={alreadySent || sendingOfferId === offer.id}
-                                                onClick={() => handleSendInterest(selectedPartner, offer)}
+                                                onClick={() => openPhoneRequest(selectedPartner, offer)}
                                                 className="!py-2.5"
                                             >
                                                 {sendingOfferId === offer.id ? (
@@ -341,6 +366,43 @@ export const Partners: React.FC<PartnersProps> = ({ user, onBack }) => {
                                 })}
                             </div>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {phoneRequest && (
+                <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onClick={() => setPhoneRequest(null)}>
+                    <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl p-5 space-y-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center shrink-0">
+                                <MessageCircle className="w-5 h-5 text-green-600" />
+                            </div>
+                            <div>
+                                <h3 className="font-bold text-base-text dark:text-white">Qual é o seu WhatsApp?</h3>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Para a equipe Control Frete te chamar com o benefício.</p>
+                            </div>
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 rounded-xl p-3">
+                            <span className="font-bold text-slate-700 dark:text-slate-200">{phoneRequest.offer.title}</span>
+                            <span> • {phoneRequest.partner.name}</span>
+                        </div>
+                        <input
+                            type="tel"
+                            inputMode="tel"
+                            autoFocus
+                            value={phoneInput}
+                            onChange={e => { setPhoneInput(e.target.value); setPhoneError(false); }}
+                            onKeyDown={e => { if (e.key === 'Enter') handleConfirmPhone(); }}
+                            placeholder="(11) 99999-8888"
+                            className={`w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 rounded-xl border outline-none focus:border-brand dark:text-white text-base ${phoneError ? 'border-red-400' : 'border-slate-200 dark:border-slate-700'}`}
+                        />
+                        {phoneError && (
+                            <p className="text-xs text-red-500 -mt-2">Digite o WhatsApp com DDD. Ex: (11) 99999-8888</p>
+                        )}
+                        <div className="flex gap-2">
+                            <Button variant="ghost" onClick={() => setPhoneRequest(null)} className="flex-1 !py-2.5">Cancelar</Button>
+                            <Button onClick={handleConfirmPhone} className="flex-1 !py-2.5">Enviar</Button>
+                        </div>
                     </div>
                 </div>
             )}
