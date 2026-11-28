@@ -19,7 +19,6 @@ import {
     DollarSign,
     Download,
     LayoutDashboard,
-    Gift,
     ChevronDown,
     UserPlus,
     ClipboardList,
@@ -151,13 +150,6 @@ const featuresData = [
         desc: 'KM atualizado sozinho, alerta de revisão, checklist de inspeção, documentos e lucro por caminhão.',
         icon: Truck,
         imageSrc: '/assets/landing/frota.jpg',
-    },
-    {
-        tag: 'Indique e Ganhe',
-        title: 'Indique e ganhe comissão',
-        desc: 'Compartilhe seu link com outros caminhoneiros e receba a cada assinatura PRO feita por ele.',
-        icon: Gift,
-        imageSrc: '/assets/landing/indique.jpg',
     },
 ];
 
