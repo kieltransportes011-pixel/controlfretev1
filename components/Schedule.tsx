@@ -2,6 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { Freight, AccountPayable, Client } from '../types';
 import { buildCollectionMessage, buildWhatsAppLink, findClientPhone } from '../utils/collection';
 import { formatCurrency, formatDate } from '../utils';
+import { cashflow, dueLabel, groupByDue, openValue, GROUP_TITLE, DueGroup } from '../utils/finance';
+
+const shortBRL = (v: number) => formatCurrency(v).replace(/,00$/, '');
 import { Card } from './Card';
 import { Button } from './Button';
 import { useToast } from '../contexts/ToastContext';
@@ -197,258 +200,245 @@ export const Schedule: React.FC<ScheduleProps> = ({
     }
   };
 
+  // Linhas agrupadas por prazo (Atrasados / Próximos 7 dias / Mais pra frente).
+  const searchedReceivables = useMemo(
+    () => allPending.filter(i => (i.client || '').toLowerCase().includes(searchTerm.toLowerCase())),
+    [allPending, searchTerm]
+  );
+  const receivableGroups = useMemo(
+    () => groupByDue(searchedReceivables, f => f.dueDate, f => openValue(f)),
+    [searchedReceivables]
+  );
+  const searchedBills = useMemo(
+    () => (accountsPayable || []).filter(b => b.description.toLowerCase().includes(searchTerm.toLowerCase())),
+    [accountsPayable, searchTerm]
+  );
+  const billGroups = useMemo(
+    () => groupByDue(searchedBills.filter(b => b.status === 'aberto'), b => b.due_date, b => b.value),
+    [searchedBills]
+  );
+  const paidBills = useMemo(
+    () => searchedBills.filter(b => b.status !== 'aberto').sort((x, y) => y.due_date.localeCompare(x.due_date)).slice(0, 10),
+    [searchedBills]
+  );
+  const flow = useMemo(() => cashflow(freights, accountsPayable || []), [freights, accountsPayable]);
+  const openBillsCount = (accountsPayable || []).filter(b => b.status === 'aberto').length;
+  const [showPaid, setShowPaid] = useState(false);
+
+  const groupTitle = (key: DueGroup, count: number, total: number) => (
+    <div className="flex justify-between items-baseline px-1 mb-2">
+      <h2 className={`text-[11px] font-black uppercase tracking-[0.12em] ${key === 'late' ? 'text-red-500' : key === 'soon' ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400'}`}>
+        {GROUP_TITLE[key]} ({count})
+      </h2>
+      <span className={`text-sm font-black tabular-nums ${key === 'late' ? 'text-red-500' : key === 'soon' ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400'}`}>{shortBRL(total)}</span>
+    </div>
+  );
+  const dueClass = (key: DueGroup) => key === 'late' ? 'text-red-500' : key === 'soon' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400';
+  const dotClass = (key: DueGroup) => key === 'late' ? 'bg-red-500' : key === 'soon' ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600';
+  const listBox = 'bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden';
+  const routeOf = (f: Freight) => f.origin && f.destination ? `${f.origin.split(',')[0]} → ${f.destination.split(',')[0]}` : '';
+
   return (
-    <div className="pb-24 space-y-6 animate-fadeIn">
-      {/* Header */}
-      <header className="px-1 py-2">
-        <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-200 tracking-tight">Finanças</h1>
-        <p className="text-slate-500 dark:text-slate-500 text-[10px] font-roboto font-bold uppercase tracking-widest mt-0.5">Pendências de Fretes</p>
+    <div className="pb-24 space-y-5 animate-fadeIn">
+      {/* Topo */}
+      <header className="px-1 pt-2">
+        <h1 className="text-2xl font-black text-slate-800 dark:text-slate-100 tracking-tight">Contas</h1>
+        <p className="text-slate-400 text-[10px] font-black uppercase tracking-[0.16em] mt-0.5">O que entra e o que sai</p>
       </header>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 px-1">
-        <Card className={`text-white border-none shadow-lg relative overflow-hidden flex flex-col justify-center p-5 transition-colors ${activeTab === 'RECEIVABLES' ? 'bg-brand' : 'bg-red-500'}`}>
-          <span className={`text-[9px] font-roboto font-bold uppercase tracking-widest block mb-1 ${activeTab === 'RECEIVABLES' ? 'text-blue-200' : 'text-red-200'}`}>
-            {activeTab === 'RECEIVABLES' ? 'Total a Receber' : 'Total a Pagar'}
-          </span>
-          <span className="text-2xl font-bold text-white tabular-nums tracking-tight relative z-10">
-            {formatCurrency(activeTab === 'RECEIVABLES' ? stats.total : payableStats.total)}
-          </span>
-        </Card>
-        <div className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-5 rounded-2xl shadow-sm flex flex-col justify-center">
-          <span className="text-[9px] font-roboto font-bold text-accent-warning uppercase tracking-widest block mb-1">Vencido</span>
-          <span className="text-2xl font-bold text-accent-error dark:text-red-400 tabular-nums tracking-tight">
-            {formatCurrency(activeTab === 'RECEIVABLES' ? stats.overdue : payableStats.overdue)}
-          </span>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mx-1">
-        <button
-          onClick={() => setActiveTab('RECEIVABLES')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${activeTab === 'RECEIVABLES' ? 'bg-white dark:bg-slate-700 shadow text-brand dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}
-        >
-          A Receber
-        </button>
-        <button
-          onClick={() => setActiveTab('PAYABLES')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${activeTab === 'PAYABLES' ? 'bg-white dark:bg-slate-700 shadow text-red-500 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}
-        >
-          A Pagar
-        </button>
-      </div>
-
-      {/* Filters & Actions */}
-      <div className="px-1 space-y-4">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <input
-              type="text"
-              placeholder={activeTab === 'RECEIVABLES' ? "Buscar por cliente..." : "Buscar por conta..."}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full px-5 py-3.5 bg-white dark:bg-slate-800 border-none rounded-2xl outline-none shadow-sm text-xs font-medium text-slate-800 dark:text-white placeholder-slate-400"
-            />
+      {/* Próximos 30 dias */}
+      <div data-testid="proximos-30-dias" className="mx-1 rounded-3xl p-5 text-white bg-gradient-to-br from-slate-900 to-blue-900 shadow-xl shadow-blue-900/20">
+        <p className="text-[10px] font-black uppercase tracking-[0.16em] text-blue-300">Próximos 30 dias</p>
+        <div className="grid grid-cols-3 gap-2 mt-3">
+          <div className="bg-white/10 rounded-xl px-3 py-2.5 min-w-0">
+            <p className="text-[11px] font-bold text-blue-100/80">Entra</p>
+            <p className="text-sm sm:text-base font-black text-emerald-300 truncate">{shortBRL(flow.entra)}</p>
           </div>
-          {activeTab === 'PAYABLES' && (
-            <Button onClick={() => setShowAddBillModal(true)} className="flex items-center gap-2 px-6 py-3.5 rounded-2xl bg-brand hover:bg-brand-hover text-white font-bold text-[10px] uppercase tracking-widest shadow-lg shadow-brand/20 transition-all shrink-0">
-              <Plus className="w-4 h-4" />
-              <span>Nova Conta</span>
-            </Button>
-          )}
+          <div className="bg-white/10 rounded-xl px-3 py-2.5 min-w-0">
+            <p className="text-[11px] font-bold text-blue-100/80">Sai</p>
+            <p className="text-sm sm:text-base font-black text-red-300 truncate">{shortBRL(flow.sai)}</p>
+          </div>
+          <div className="bg-white/10 rounded-xl px-3 py-2.5 min-w-0">
+            <p className="text-[11px] font-bold text-blue-100/80">Sobra</p>
+            <p className={`text-sm sm:text-base font-black truncate ${flow.sobra < 0 ? 'text-red-300' : ''}`}>{shortBRL(flow.sobra)}</p>
+          </div>
         </div>
-
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-          {[
-            { id: 'ALL', label: 'TODOS' },
-            { id: 'OVERDUE', label: 'VENCIDOS' },
-            ...(activeTab === 'RECEIVABLES' ? [
-              { id: 'SOON', label: 'PRÓXIMOS' },
-              { id: 'FUTURE', label: 'FUTUROS' }
-            ] : [])
-          ].map(f => (
-            <button
-              key={f.id}
-              onClick={() => setActiveFilter(f.id as FilterStatus)}
-              className={`px-4 py-2 rounded-xl text-[10px] font-roboto font-bold tracking-widest transition-all ${activeFilter === f.id
-                ? 'bg-brand text-white shadow-md shadow-brand/20'
-                : 'bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        {(stats.overdue > 0 || payableStats.overdue > 0) && (
+          <p className="text-[11px] font-bold text-blue-100/80 mt-3">
+            {stats.overdue > 0 && <>Atrasado para receber: <b className="text-white">{shortBRL(stats.overdue)}</b></>}
+            {stats.overdue > 0 && payableStats.overdue > 0 && ' · '}
+            {payableStats.overdue > 0 && <>Atrasado para pagar: <b className="text-white">{shortBRL(payableStats.overdue)}</b></>}
+          </p>
+        )}
       </div>
 
-      {/* List */}
-      <div className="space-y-4 px-1">
-        <div className="px-1 border-b border-slate-100 dark:border-slate-800 pb-2">
-          <h2 className="text-[10px] font-roboto font-bold text-slate-400 uppercase tracking-[0.2em]">
-            {activeTab === 'RECEIVABLES' ? 'Lista de Recebíveis' : 'Minhas Contas'}
-          </h2>
+      {/* Abas */}
+      <div className="flex p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mx-1" role="tablist">
+        <button
+          onClick={() => { setActiveTab('RECEIVABLES'); setSearchTerm(''); }}
+          className={`flex-1 py-2.5 text-sm font-extrabold rounded-lg transition-all ${activeTab === 'RECEIVABLES' ? 'bg-white dark:bg-slate-700 shadow text-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}
+        >
+          A receber · {allPending.length}
+        </button>
+        <button
+          onClick={() => { setActiveTab('PAYABLES'); setSearchTerm(''); }}
+          className={`flex-1 py-2.5 text-sm font-extrabold rounded-lg transition-all ${activeTab === 'PAYABLES' ? 'bg-white dark:bg-slate-700 shadow text-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}
+        >
+          A pagar · {openBillsCount}
+        </button>
+      </div>
+
+      {/* Busca e nova conta */}
+      <div className="px-1 flex gap-2">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder={activeTab === 'RECEIVABLES' ? 'Buscar cliente' : 'Buscar conta'}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-10 pr-4 py-3 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-2xl outline-none text-sm font-medium text-slate-800 dark:text-white placeholder-slate-400"
+          />
         </div>
+        {activeTab === 'PAYABLES' && (
+          <Button onClick={() => setShowAddBillModal(true)} className="flex items-center gap-1.5 px-4 py-3 rounded-2xl text-[11px] font-black uppercase tracking-wider shrink-0">
+            <Plus className="w-4 h-4" /> Nova conta
+          </Button>
+        )}
+      </div>
 
+      {/* Listas */}
+      <div className="space-y-5 px-1">
         {activeTab === 'RECEIVABLES' ? (
-          filteredItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center opacity-40">
-              <AlertTriangle className="w-12 h-12 text-slate-300 mb-3" />
-              <p className="font-roboto font-bold text-xs uppercase tracking-widest text-slate-500">Nada pendente</p>
+          receivableGroups.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <CheckCircle className="w-10 h-10 text-emerald-400 mb-3" />
+              <p className="font-extrabold text-sm text-slate-600 dark:text-slate-300">{searchTerm ? 'Nenhum cliente encontrado' : 'Nada para receber'}</p>
+              {!searchTerm && <p className="text-xs font-bold text-slate-400 mt-1">Todos os fretes estão pagos.</p>}
             </div>
-          ) : (
-            filteredItems.map(item => {
-              const days = getDaysUntilDue(item.dueDate);
-              const isLate = days < 0;
-              const isNear = days >= 0 && days <= 3;
-              const isConfirming = confirmingId === item.id;
-
-              return (
-                <Card key={item.id} className={`p-5 relative overflow-hidden transition-all ${isConfirming ? 'opacity-50' : ''}`}>
-                  <div className="space-y-4">
-                    <div className="flex justify-between items-start">
-                      <div className="space-y-2">
-                        <div className={`inline-block px-2 py-0.5 rounded text-[8px] font-roboto font-bold uppercase tracking-widest ${isLate ? 'bg-red-50 text-accent-error' : 'bg-orange-50 text-accent-warning'}`}>
-                          {isLate ? 'Vencido' : (isNear ? 'Vencendo' : 'Pendente')}
-                        </div>
-                        <h3 className="font-bold text-slate-800 dark:text-white text-lg tracking-tight uppercase">
-                          {item.client || 'CLIENTE AVULSO'}
-                        </h3>
-                        <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-400 dark:text-slate-500 uppercase font-roboto tracking-wider">
-                          <Clock className="w-3 h-3" />
-                          <span>Vencimento: {item.dueDate ? formatDate(item.dueDate) : '---'}</span>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[9px] font-roboto font-bold text-slate-400 uppercase tracking-widest mb-1">Saldo</p>
-                        <p className="text-xl font-bold text-slate-800 dark:text-white tabular-nums">
-                          {formatCurrency(item.pendingValue)}
+          ) : receivableGroups.map(g => (
+            <section key={g.key} data-testid={`grupo-receber-${g.key}`}>
+              {groupTitle(g.key, g.items.length, g.total)}
+              <div className={listBox}>
+                {g.items.map(item => {
+                  const days = getDaysUntilDue(item.dueDate);
+                  const isConfirming = confirmingId === item.id;
+                  const partial = (item.receivedValue || 0) > 0;
+                  const route = routeOf(item);
+                  return (
+                    <div key={item.id} data-testid="linha-receber" className={`flex gap-3 p-3.5 ${isConfirming ? 'opacity-50' : ''}`}>
+                      <i className={`w-2 h-2 rounded-full mt-2 shrink-0 ${dotClass(g.key)}`} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-extrabold text-slate-800 dark:text-white truncate">{item.client || 'Cliente avulso'}</p>
+                        <p className="text-[11.5px] font-bold text-slate-400 leading-snug">
+                          {route && <>{route} · </>}frete {item.date.slice(8, 10)}/{item.date.slice(5, 7)}
+                          {partial && <> · já recebeu {shortBRL(item.receivedValue)} de {shortBRL(item.totalValue)}</>}
                         </p>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5 pt-2">
-                      <div className="flex justify-between text-[8px] font-roboto font-bold text-slate-400 uppercase tracking-widest">
-                        <span>Pago: {formatCurrency(item.receivedValue)}</span>
-                        <span>Total: {formatCurrency(item.totalValue)}</span>
-                      </div>
-                      <div className="h-1 w-full bg-slate-50 dark:bg-slate-700 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-brand-secondary transition-all duration-1000"
-                          style={{ width: `${(item.receivedValue / item.totalValue) * 100}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => window.open(buildWhatsAppLink(findClientPhone(item.client, clients), buildCollectionMessage(item, days, issuerName)), '_blank')}
-                        data-testid="cobrar-whatsapp"
-                        title={findClientPhone(item.client, clients) ? 'Abrir o WhatsApp do cliente com a cobrança pronta' : 'Cliente sem telefone: o WhatsApp abre para você escolher o contato'}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-widest border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/20 dark:border-green-800 dark:text-green-400"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" /> Cobrar
-                      </button>
-                      <Button
-                        disabled={isConfirming}
-                        onClick={() => handleConfirm(item.id, item.pendingValue)}
-                        className="px-6 py-2.5 rounded-xl text-[10px]"
-                      >
-                        {isConfirming ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <>RECEBER <ArrowRight className="w-3.5 h-3.5" /></>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                </Card>
-              );
-            })
-          )
-        ) : (
-          // PAYABLES LIST
-          filteredBills.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center opacity-40">
-              <FileText className="w-12 h-12 text-slate-300 mb-3" />
-              <p className="font-roboto font-bold text-xs uppercase tracking-widest text-slate-500">Nenhuma conta encontrada</p>
-            </div>
-          ) : (
-            filteredBills.map(bill => {
-              const days = getDaysUntilDue(bill.due_date);
-              const isLate = bill.status === 'aberto' && days < 0;
-              const isDraft = bill.status === 'aberto';
-
-              return (
-                <Card key={bill.id} className="p-5 relative overflow-hidden transition-all">
-                  <div className="flex justify-between items-start">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <div className={`inline-block px-2 py-0.5 rounded text-[8px] font-roboto font-bold uppercase tracking-widest ${!isDraft ? 'bg-green-50 text-accent-success' : (isLate ? 'bg-red-50 text-accent-error' : 'bg-slate-100 text-slate-500')
-                          }`}>
-                          {isDraft ? (isLate ? 'Atrasado' : 'Aberto') : 'Pago'}
-                        </div>
-                        {bill.recurrence !== 'unica' && (
-                          <div className="inline-block px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-[8px] font-bold text-slate-500 uppercase tracking-widest">
-                            {bill.recurrence}
+                        {partial && (
+                          <div className="h-1 mt-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div className="h-full bg-blue-500" style={{ width: `${Math.min(100, (item.receivedValue / item.totalValue) * 100)}%` }} />
                           </div>
                         )}
                       </div>
-                      <h3 className="font-bold text-slate-800 dark:text-white text-lg tracking-tight uppercase">
-                        {bill.description}
-                      </h3>
-                      <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-400 dark:text-slate-500 uppercase font-roboto tracking-wider">
-                        <CalendarDays className="w-3 h-3" />
-                        <span>Vencimento: {formatDate(bill.due_date)}</span>
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-black text-slate-800 dark:text-white tabular-nums">{shortBRL(openValue(item))}</p>
+                        <p className={`text-[11px] font-extrabold ${dueClass(g.key)}`}>{dueLabel(item.dueDate)}</p>
+                        <div className="flex gap-1.5 justify-end mt-2">
+                          <button
+                            type="button"
+                            onClick={() => window.open(buildWhatsAppLink(findClientPhone(item.client, clients), buildCollectionMessage(item, days, issuerName)), '_blank')}
+                            data-testid="cobrar-whatsapp"
+                            title={findClientPhone(item.client, clients) ? 'Abrir o WhatsApp do cliente com a cobrança pronta' : 'Cliente sem telefone: o WhatsApp abre para você escolher o contato'}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                          >
+                            <MessageCircle className="w-3 h-3" /> Cobrar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isConfirming}
+                            onClick={() => handleConfirm(item.id, openValue(item))}
+                            data-testid="recebi"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase bg-slate-900 text-white dark:bg-blue-600"
+                          >
+                            {isConfirming ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Recebi'}
+                          </button>
+                        </div>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-[9px] font-roboto font-bold text-slate-400 uppercase tracking-widest mb-1">Valor</p>
-                      <p className="text-xl font-bold text-slate-800 dark:text-white tabular-nums">
-                        {formatCurrency(bill.value)}
-                      </p>
+                  );
+                })}
+              </div>
+            </section>
+          ))
+        ) : (
+          <>
+            {billGroups.length === 0 && paidBills.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-16 text-center">
+                <FileText className="w-10 h-10 text-slate-300 mb-3" />
+                <p className="font-extrabold text-sm text-slate-600 dark:text-slate-300">{searchTerm ? 'Nenhuma conta encontrada' : 'Nenhuma conta para pagar'}</p>
+                {!searchTerm && <p className="text-xs font-bold text-slate-400 mt-1">Cadastre parcelas, seguro e outras contas para ver o que sai.</p>}
+              </div>
+            ) : billGroups.length === 0 ? (
+              <p className="text-center text-sm font-extrabold text-emerald-600 dark:text-emerald-400 py-6">Tudo pago por aqui.</p>
+            ) : billGroups.map(g => (
+              <section key={g.key} data-testid={`grupo-pagar-${g.key}`}>
+                {groupTitle(g.key, g.items.length, g.total)}
+                <div className={listBox}>
+                  {g.items.map(bill => (
+                    <div key={bill.id} data-testid="linha-pagar" className="flex gap-3 p-3.5">
+                      <i className={`w-2 h-2 rounded-full mt-2 shrink-0 ${dotClass(g.key)}`} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-extrabold text-slate-800 dark:text-white truncate">{bill.description}</p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          {bill.recurrence !== 'unica' && (
+                            <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">{bill.recurrence}</span>
+                          )}
+                          <button onClick={() => handleEditBill(bill)} className="p-1 text-slate-400 hover:text-brand" aria-label="Editar conta"><Pencil className="w-3.5 h-3.5" /></button>
+                          <button onClick={() => onDeleteAccountPayable(bill.id)} className="p-1 text-slate-400 hover:text-red-500" aria-label="Apagar conta"><Trash2 className="w-3.5 h-3.5" /></button>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-sm font-black text-slate-800 dark:text-white tabular-nums">{shortBRL(bill.value)}</p>
+                        <p className={`text-[11px] font-extrabold ${dueClass(g.key)}`}>{dueLabel(bill.due_date)}</p>
+                        <button
+                          type="button"
+                          onClick={() => { setPayingBill(bill); setShowSourceModal(true); }}
+                          data-testid="paguei"
+                          className="mt-2 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase bg-emerald-600 text-white"
+                        >
+                          Paguei <CheckCircle className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  ))}
+                </div>
+              </section>
+            ))}
 
-                  <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-slate-50 dark:border-slate-800/50">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handleEditBill(bill)}
-                        className="p-2 text-slate-400 hover:text-brand hover:bg-brand/5 dark:hover:bg-brand/10 rounded-lg transition-all"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => onDeleteAccountPayable(bill.id)}
-                        className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-all"
-                      >
-                        <Trash2 className="w-5 h-5" />
-                      </button>
-                    </div>
-                    <Button
-                      variant={isDraft ? "primary" : "outline"}
-                      onClick={() => {
-                        if (isDraft) {
-                          setPayingBill(bill);
-                          setShowSourceModal(true);
-                        } else {
-                          onToggleAccountPayableStatus(bill);
-                        }
-                      }}
-                      className={`px-4 py-2 text-[10px] flex items-center gap-2 ${isDraft ? 'bg-accent-success hover:bg-green-600 border-none' : ''}`}
-                    >
-                      {isDraft ? (
-                        <>MARCAR PAGO <CheckCircle className="w-3.5 h-3.5" /></>
-                      ) : (
-                        <>REABRIR <Circle className="w-3.5 h-3.5" /></>
-                      )}
-                    </Button>
+            {paidBills.length > 0 && (
+              <section>
+                <button onClick={() => setShowPaid(v => !v)} className="w-full flex justify-between items-center px-1 mb-2 text-[11px] font-black uppercase tracking-[0.12em] text-slate-400">
+                  <span>Pagas ({paidBills.length})</span>
+                  <span>{showPaid ? 'Esconder' : 'Mostrar'}</span>
+                </button>
+                {showPaid && (
+                  <div className={listBox}>
+                    {paidBills.map(bill => (
+                      <div key={bill.id} className="flex items-center gap-3 p-3.5 opacity-70">
+                        <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold text-slate-600 dark:text-slate-300 truncate">{bill.description}</p>
+                          <p className="text-[11px] font-bold text-slate-400">vencimento {bill.due_date.slice(8, 10)}/{bill.due_date.slice(5, 7)}</p>
+                        </div>
+                        <p className="text-sm font-black text-slate-500 tabular-nums">{shortBRL(bill.value)}</p>
+                        <button onClick={() => onToggleAccountPayableStatus(bill)} className="text-[10px] font-black uppercase text-slate-400 hover:text-brand px-1">Reabrir</button>
+                      </div>
+                    ))}
                   </div>
-                </Card>
-              );
-            })
-          )
+                )}
+              </section>
+            )}
+          </>
         )}
       </div>
 
