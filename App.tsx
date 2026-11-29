@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
@@ -46,7 +46,8 @@ import { useToast } from './contexts/ToastContext';
 import { useConfirm } from './contexts/ConfirmContext';
 import { BankAccounts } from './components/Financial/BankAccounts';
 import { UpdateModal } from './components/UpdateModal';
-import { WhatsNewModal } from './components/WhatsNewModal';
+import { WhatsNewModal, WHATS_NEW_VERSION } from './components/WhatsNewModal';
+import { AppTour, shouldAutoOpenTour } from './components/AppTour';
 
 
 const SAFE_DEFAULT_SETTINGS: AppSettings = {
@@ -229,6 +230,14 @@ export default function App() {
     description: ''
   });
   const [showFreightNotice, setShowFreightNotice] = useState(false);
+  // Tour do app: abre sozinho no primeiro acesso de contas novas.
+  const [showTour, setShowTour] = useState(false);
+  const tourCheckedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!currentUser || tourCheckedFor.current === currentUser.id) return;
+    tourCheckedFor.current = currentUser.id;
+    if (shouldAutoOpenTour(currentUser.createdAt)) setShowTour(true);
+  }, [currentUser]);
   const [initialAuthView, setInitialAuthView] = useState<'LOGIN' | 'UPDATE_PASSWORD'>('LOGIN');
   const [isEmailConfirmed, setIsEmailConfirmed] = useState(true);
 
@@ -1396,6 +1405,7 @@ Obs: ${of.description || 'Sem observações'}`;
                   }
                 }}
                 onNavigate={setView}
+                onOpenTour={() => setShowTour(true)}
                 onUpdateUser={async (u) => {
                   // We refresh profile to get latest data from DB (changes_used, url)
                   if (currentUser) fetchUserProfile(currentUser.id);
@@ -1727,7 +1737,21 @@ Obs: ${of.description || 'Sem observações'}`;
         {currentUser && (
           <UpdateModal user={currentUser} />
         )}
-        {currentUser && !showPrivacyModal && (
+        {currentUser && !showPrivacyModal && showTour && (
+          <AppTour
+            hasFreight={freights.length > 0}
+            onClose={() => {
+              setShowTour(false);
+              // Conta nova não precisa da janela de Novidades depois do tour.
+              try { localStorage.setItem('control_frete_novidades_vistas', WHATS_NEW_VERSION); } catch { /* sem armazenamento */ }
+            }}
+            onAddFreight={() => {
+              if (!isActive && countFreightsThisMonth(freights) >= FREE_MONTHLY_FREIGHTS) return handleOpenUpgrade('LIMIT');
+              setFormData(undefined); setView('ADD_FREIGHT');
+            }}
+          />
+        )}
+        {currentUser && !showPrivacyModal && !showTour && (
           <WhatsNewModal isPremium={!!currentUser.isPremium} onUpgrade={() => setView('PAYMENT')} />
         )}
         <UpgradeModal
