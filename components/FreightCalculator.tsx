@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { ANTT_TABLE_A, ANTT_TABLE_VERSION, ANTT_OFFICIAL_CALCULATOR, availableAxles, anttFloor, compareWithFloor } from '../utils/anttFloor';
 import { Freight } from '../types';
 import { formatCurrency, generateId } from '../utils';
 import { Button } from './Button';
@@ -95,6 +96,19 @@ export const FreightCalculator: React.FC<FreightCalculatorProps> = ({ onCancel, 
       isMarginOk
     };
   }, [distance, pricePerKm, extraItems, consumption, dieselPrice, fixedDailyCost, tripDays, targetMargin]);
+
+  // Piso mínimo da ANTT (Tabela A, carga lotação). Compara com o frete sem pedágio.
+  const [anttCargo, setAnttCargo] = useState('carga_geral');
+  const [anttAxles, setAnttAxles] = useState(5);
+  const anttAxleOptions = availableAxles(anttCargo);
+  const antt = useMemo(() => {
+    const km = parseFloat(distance) || 0;
+    const res = anttFloor(anttCargo, anttAxles, km);
+    if (!res) return null;
+    const tolls = extraItems.filter(i => /ped[aá]gio/i.test(i.label)).reduce((a, i) => a + (Math.max(0, parseFloat(i.value) || 0)), 0);
+    const charged = totals.total - tolls;
+    return { ...res, km, charged, ...compareWithFloor(charged, res.floor) };
+  }, [anttCargo, anttAxles, distance, extraItems, totals.total]);
 
   const addExtraItem = () => {
     setExtraItems([...extraItems, { id: generateId(), label: '', value: '' }]);
@@ -275,6 +289,53 @@ ${origin ? `📍 Coleta: ${origin}\n` : ''}${destination ? `🏁 Destino: ${dest
               />
             </div>
           </div>
+        </div>
+
+        {/* Piso mínimo da ANTT */}
+        <div data-testid="antt-piso" className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[10px] font-roboto font-bold text-slate-400 uppercase tracking-[0.2em]">Piso mínimo da ANTT</h3>
+            <a href={ANTT_OFFICIAL_CALCULATOR} target="_blank" rel="noopener noreferrer" className="text-[10px] font-bold text-brand-secondary underline">Calculadora oficial</a>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <select
+              aria-label="Tipo de carga"
+              value={anttCargo}
+              onChange={(e) => { const c = e.target.value; setAnttCargo(c); const ax = availableAxles(c); if (!ax.includes(anttAxles as any)) setAnttAxles(ax[ax.length - 1]); }}
+              className="col-span-2 p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-white"
+            >
+              {Object.entries(ANTT_TABLE_A).map(([k, r]) => <option key={k} value={k}>{r.label}</option>)}
+            </select>
+            <select
+              aria-label="Número de eixos"
+              value={anttAxles}
+              onChange={(e) => setAnttAxles(Number(e.target.value))}
+              className="p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-white"
+            >
+              {anttAxleOptions.map(a => <option key={a} value={a}>{a} eixos</option>)}
+            </select>
+          </div>
+          {antt ? (
+            <div className={`rounded-xl p-3 border ${antt.below ? 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-800' : 'bg-emerald-50 border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800'}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Piso para {antt.km.toLocaleString('pt-BR')} km</span>
+                <span className="text-lg font-black text-slate-800 dark:text-white tabular-nums">{formatCurrency(antt.floor)}</span>
+              </div>
+              <p className={`text-xs font-bold mt-1 ${antt.below ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+                {antt.charged <= 0
+                  ? 'Informe o valor por km para comparar com o piso.'
+                  : antt.below
+                    ? `Seu frete (sem pedágio) está ${formatCurrency(-antt.diff)} abaixo do piso.`
+                    : `Seu frete (sem pedágio) está ${formatCurrency(antt.diff)} acima do piso.`}
+              </p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                {antt.km.toLocaleString('pt-BR')} km × R$ {antt.ccd.toLocaleString('pt-BR', { minimumFractionDigits: 4 })} + R$ {antt.cc.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} de carga e descarga. Não inclui pedágio nem retorno vazio.
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500 dark:text-slate-400">Informe a distância para ver o piso.</p>
+          )}
+          <p className="text-[9px] text-slate-400">Tabela A (carga lotação), {ANTT_TABLE_VERSION}.</p>
         </div>
 
         {/* Múltiplos Custos Extras */}

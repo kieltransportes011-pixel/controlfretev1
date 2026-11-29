@@ -2,10 +2,12 @@ import React, { useState, useMemo } from 'react';
 import { Freight, Expense, AppSettings, ExpenseCategory, ExtraIncome, AccountPayable } from '../types';
 import { formatCurrency, formatDate, getWeekNumber } from '../utils';
 import { FREE_HISTORY_DAYS, freeHistoryCutoff } from '../utils/freePlan';
-import { CalendarRange, ArrowDownCircle, ArrowUpCircle, Trash2, AlertTriangle, X, Printer, Pencil, Filter, Fuel, Wrench, Receipt, Utensils, Tag, CalendarDays, FileText } from 'lucide-react';
+import { CalendarRange, ArrowDownCircle, ArrowUpCircle, Trash2, AlertTriangle, X, Printer, Pencil, Filter, Fuel, Wrench, Receipt, Utensils, Tag, CalendarDays, FileText, FileSpreadsheet, Lock } from 'lucide-react';
 import { Button } from './Button';
 import { ReceiptModal } from './ReceiptModal';
 import { MonthlyClosureModal } from './MonthlyClosureModal';
+import { buildAccountingCsv, AccountingRow } from '../utils/accountingExport';
+import { saveOrShareFile } from '../utils/saveFile';
 
 interface HistoryProps {
   freights: Freight[];
@@ -48,6 +50,7 @@ export const History: React.FC<HistoryProps> = ({
   const [showClosure, setShowClosure] = useState(false);
 
   const freeCutoff = useMemo(() => freeHistoryCutoff(), []);
+  const [exporting, setExporting] = useState(false);
 
   const filteredItems = useMemo(() => {
     const now = new Date();
@@ -115,6 +118,32 @@ export const History: React.FC<HistoryProps> = ({
     ].filter(d => d && d < freeCutoff).length;
   }, [isPremium, freights, extraIncomes, expenses, accountsPayable, freeCutoff]);
 
+  // Planilha para o contador: exporta exatamente o que o filtro está mostrando.
+  const periodLabel = () => {
+    const now = new Date();
+    if (filter === 'MONTH') return now.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase());
+    if (filter === 'WEEK') return 'Esta semana';
+    if (filter === 'CUSTOM') return `${customStart ? formatDate(customStart) : 'Início'} até ${customEnd ? formatDate(customEnd) : 'hoje'}`;
+    return 'Todo o período';
+  };
+  const handleExportSpreadsheet = async () => {
+    if (!isPremium) { onRequestUpgrade?.(); return; }
+    setExporting(true);
+    try {
+      const rows: AccountingRow[] = filteredItems.map((i: any) => {
+        if (i.itemType === 'FREIGHT') return { date: i.date, kind: 'FRETE', description: i.client || 'Frete', origin: i.origin, destination: i.destination, value: i.totalValue || 0, received: i.receivedValue ?? 0, pending: i.pendingValue ?? 0, status: i.status || 'PAID' };
+        if (i.itemType === 'EXTRA') return { date: i.date, kind: 'ENTRADA_EXTRA', description: i.description, value: i.value || 0 };
+        if (i.itemType === 'BILL') return { date: i.due_date, kind: 'CONTA_PAGA', description: i.description, value: i.value || 0 };
+        return { date: i.date, kind: 'DESPESA', category: i.category, description: i.description, value: i.value || 0 };
+      });
+      const csv = buildAccountingCsv(rows, { name: settings?.issuerName, doc: settings?.issuerDoc, period: periodLabel() });
+      const stamp = filter === 'MONTH' ? new Date().toISOString().slice(0, 7) : new Date().toISOString().slice(0, 10);
+      await saveOrShareFile(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `control-frete-contador-${stamp}.csv`, 'Planilha para o contador');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const confirmDelete = () => {
     if (itemToDelete) {
       if (itemToDelete.type === 'INCOME') {
@@ -153,6 +182,18 @@ export const History: React.FC<HistoryProps> = ({
         <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Histórico</h1>
         <div className="flex justify-between items-center">
           <p className="text-slate-500 dark:text-slate-400 text-sm">Extrato completo</p>
+          <div className="flex items-center gap-2">
+          <button
+            onClick={handleExportSpreadsheet}
+            disabled={exporting}
+            data-testid="exportar-planilha"
+            title={isPremium ? 'Baixar planilha do período para o contador' : 'Recurso PRO'}
+            className="flex items-center gap-2 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-emerald-100 transition-all border border-emerald-200 dark:border-emerald-800 disabled:opacity-60"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Planilha p/ contador
+            {!isPremium && <Lock className="w-3 h-3" />}
+          </button>
           {isPremium && (
             <button
               onClick={() => setShowClosure(true)}
@@ -162,6 +203,7 @@ export const History: React.FC<HistoryProps> = ({
               Gerar Relatório PDF
             </button>
           )}
+          </div>
         </div>
       </header>
 

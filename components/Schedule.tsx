@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Freight, AccountPayable } from '../types';
+import { Freight, AccountPayable, Client } from '../types';
+import { buildCollectionMessage, buildWhatsAppLink, findClientPhone } from '../utils/collection';
 import { formatCurrency, formatDate } from '../utils';
 import { Card } from './Card';
 import { Button } from './Button';
@@ -23,7 +24,8 @@ import {
   Circle,
   Pencil,
   Briefcase,
-  Truck
+  Truck,
+  MessageCircle
 } from 'lucide-react';
 
 interface ScheduleProps {
@@ -34,6 +36,8 @@ interface ScheduleProps {
   onDeleteAccountPayable: (id: string) => Promise<void>;
   onUpdateAccountPayable: (acc: AccountPayable) => Promise<void>;
   onToggleAccountPayableStatus: (acc: AccountPayable, source?: string) => Promise<void>;
+  clients?: Client[];
+  issuerName?: string;
 }
 
 type FilterStatus = 'ALL' | 'OVERDUE' | 'SOON' | 'FUTURE';
@@ -45,7 +49,9 @@ export const Schedule: React.FC<ScheduleProps> = ({
   onAddAccountPayable,
   onDeleteAccountPayable,
   onUpdateAccountPayable,
-  onToggleAccountPayableStatus
+  onToggleAccountPayableStatus,
+  clients = [],
+  issuerName
 }) => {
   const { error: toastError } = useToast();
   const confirmDialog = useConfirm();
@@ -334,7 +340,16 @@ export const Schedule: React.FC<ScheduleProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex justify-end pt-1">
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => window.open(buildWhatsAppLink(findClientPhone(item.client, clients), buildCollectionMessage(item, days, issuerName)), '_blank')}
+                        data-testid="cobrar-whatsapp"
+                        title={findClientPhone(item.client, clients) ? 'Abrir o WhatsApp do cliente com a cobrança pronta' : 'Cliente sem telefone: o WhatsApp abre para você escolher o contato'}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-widest border border-green-200 bg-green-50 text-green-700 hover:bg-green-100 dark:bg-green-900/20 dark:border-green-800 dark:text-green-400"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" /> Cobrar
+                      </button>
                       <Button
                         disabled={isConfirming}
                         onClick={() => handleConfirm(item.id, item.pendingValue)}

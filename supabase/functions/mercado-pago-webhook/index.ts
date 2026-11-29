@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { MercadoPagoConfig, Payment } from 'npm:mercadopago';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { getPaidPlan, getPremiumUntil } from '../_shared/pricing.ts';
+import { getPaidPlan, getPremiumUntil, subscriptionProfileUpdate } from '../_shared/pricing.ts';
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -29,6 +29,20 @@ serve(async (req) => {
 
         console.log("Webhook Received:", { type, paymentId });
 
+        // Assinatura mensal automática: o Mercado Pago avisa quando ela é criada, pausada ou cancelada.
+        // Só guarda a situação no perfil. O PRO continua sendo liberado pelo pagamento aprovado (abaixo).
+        if ((type === 'subscription_preapproval' || type === 'preapproval') && paymentId) {
+            const res = await fetch(`https://api.mercadopago.com/preapproval/${paymentId}`, { headers: { Authorization: `Bearer ${MP_ACCESS_TOKEN}` } });
+            const pre = await res.json();
+            if (res.ok && pre?.external_reference) {
+                const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
+                const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', secretKeys['controlfrete_1_0'] ?? '');
+                const { error } = await supabase.from('profiles').update(subscriptionProfileUpdate(pre)).eq('id', pre.external_reference);
+                if (error) console.error('Erro ao salvar assinatura:', error);
+            }
+            return new Response(JSON.stringify({ received: true }), { headers: corsHeaders });
+        }
+
         if (type === 'payment' && paymentId) {
             const client = new MercadoPagoConfig({ accessToken: MP_ACCESS_TOKEN });
             const payment = new Payment(client);
@@ -39,7 +53,15 @@ serve(async (req) => {
                 console.log(`Payment Status: ${paymentData.status}, Ref: ${paymentData.external_reference}`);
 
                 const paymentStatus = paymentData.status;
-                const userId = paymentData.external_reference || paymentData.metadata?.user_id;
+                let userId = paymentData.external_reference || paymentData.metadata?.user_id;
+
+                // Cobrança da assinatura automática sem referência: acha a pessoa pela assinatura.
+                if (!userId && paymentData.metadata?.preapproval_id) {
+                    const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
+                    const sb = createClient(Deno.env.get('SUPABASE_URL') ?? '', keys['controlfrete_1_0'] ?? '');
+                    const { data: owner } = await sb.from('profiles').select('id').eq('subscription_id', paymentData.metadata.preapproval_id).maybeSingle();
+                    userId = owner?.id;
+                }
 
                 if (!userId) {
                     console.error("No User ID found in payment reference/metadata.");

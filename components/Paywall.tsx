@@ -7,6 +7,7 @@ import { supabase } from '../supabase';
 import { PricingCard } from './PricingCard';
 import { useToast } from '../contexts/ToastContext';
 import { getPlanPrices } from '../utils/blackFriday';
+import { CHECKOUT_STARTED_KEY } from '../utils/checkoutRecovery';
 
 interface PaywallProps {
   user: User;
@@ -18,6 +19,10 @@ interface PaywallProps {
 // Android app to go through Google Play Billing. We don't integrate that, so
 // on native Android the in-app checkout is replaced with a link to the
 // website instead — the app itself never initiates a purchase.
+// Assinatura mensal automática: desligada até o Kiel aprovar e o teste no Mercado Pago passar.
+// Para ligar, definir VITE_PRO_SUBSCRIPTION=on no ambiente da Vercel.
+const SUBSCRIPTION_ENABLED = import.meta.env.VITE_PRO_SUBSCRIPTION === 'on';
+
 const IS_NATIVE_ANDROID = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
 export const Paywall: React.FC<PaywallProps> = ({ user, onCancel }) => {
@@ -36,11 +41,27 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel }) => {
       if (error) throw error;
       if (!data?.init_point) throw new Error("Link de pagamento não retornado.");
 
+      // Guarda que o pagamento foi iniciado (para o aviso "Seu PRO está quase lá" se a pessoa voltar sem pagar).
+      try { localStorage.setItem(CHECKOUT_STARTED_KEY, JSON.stringify({ at: Date.now(), plan: planType })); } catch { /* sem armazenamento */ }
+
       // Redirect to Mercado Pago Official Checkout
       window.location.href = data.init_point;
 
     } catch (err: any) {
       console.error('Erro ao iniciar checkout:', err);
+      toastError(`Erro: ${err.message || 'Falha ao conectar com Mercado Pago'}`);
+      setLoading(false);
+    }
+  };
+
+  const handleSubscription = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('create-subscription', { body: {} });
+      if (error) throw error;
+      if (!data?.init_point) throw new Error('Link da assinatura não retornado.');
+      window.location.href = data.init_point;
+    } catch (err: any) {
       toastError(`Erro: ${err.message || 'Falha ao conectar com Mercado Pago'}`);
       setLoading(false);
     }
@@ -121,6 +142,18 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel }) => {
               onSelect={() => handleCheckout('annual_promo')}
             />
           </div>
+
+          {SUBSCRIPTION_ENABLED && (
+            <div data-testid="assinatura-automatica" className="max-w-2xl mx-auto mt-6 p-4 rounded-2xl border border-blue-200 bg-blue-50 dark:bg-blue-900/20 dark:border-blue-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-black text-slate-800 dark:text-white">Mensal automático no cartão: R$ 9,90/mês</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">Renova sozinho todo mês, sem precisar lembrar de pagar. Cancele quando quiser no Mercado Pago.</p>
+              </div>
+              <button disabled={loading} onClick={handleSubscription} className="shrink-0 px-4 py-2.5 rounded-xl bg-brand-secondary text-white text-xs font-black uppercase tracking-widest disabled:opacity-60">
+                Assinar no cartão
+              </button>
+            </div>
+          )}
 
           <div className="mt-8 flex flex-col items-center">
             <p className="text-xs text-slate-400 mb-2 font-medium">Aceitamos:</p>

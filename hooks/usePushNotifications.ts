@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { supabase } from '../supabase';
@@ -7,9 +7,20 @@ import { supabase } from '../supabase';
 // Supabase so the backend knows where to send things like "conta vencendo"
 // or "resposta do suporte". No-ops entirely on web — push tokens only make
 // sense for the native Android app.
+//
+// A permissão NÃO é mais pedida na abertura do app. Quem ainda não respondeu
+// vê o cartão "Ativar avisos" depois do primeiro frete (ver PushOptInCard),
+// e o pedido do Android só aparece quando a pessoa toca em "Ativar".
+// Quem já tinha permitido continua registrado automaticamente, como antes.
+
+export type PushPermission = 'unsupported' | 'checking' | 'prompt' | 'granted' | 'denied';
+
 export function usePushNotifications(userId: string | undefined) {
+  const native = Capacitor.isNativePlatform();
+  const [permission, setPermission] = useState<PushPermission>(native ? 'checking' : 'unsupported');
+
   useEffect(() => {
-    if (!userId || !Capacitor.isNativePlatform()) return;
+    if (!userId || !native) return;
 
     let cancelled = false;
 
@@ -36,19 +47,15 @@ export function usePushNotifications(userId: string | undefined) {
 
     const setup = async () => {
       const status = await PushNotifications.checkPermissions();
-      let receive = status.receive;
-
-      if (receive === 'prompt' || receive === 'prompt-with-rationale') {
-        const requested = await PushNotifications.requestPermissions();
-        receive = requested.receive;
+      if (cancelled) return;
+      if (status.receive === 'granted') {
+        setPermission('granted');
+        await PushNotifications.register();
+      } else if (status.receive === 'denied') {
+        setPermission('denied');
+      } else {
+        setPermission('prompt');
       }
-
-      if (receive !== 'granted') {
-        // User declined — nothing else to do, no in-app nagging.
-        return;
-      }
-
-      await PushNotifications.register();
     };
 
     setup();
@@ -58,5 +65,20 @@ export function usePushNotifications(userId: string | undefined) {
       registrationListener.then(l => l.remove());
       registrationErrorListener.then(l => l.remove());
     };
-  }, [userId]);
+  }, [userId, native]);
+
+  // Chamado pelo botão "Ativar avisos".
+  const requestPermission = useCallback(async () => {
+    if (!native) return 'unsupported' as PushPermission;
+    const requested = await PushNotifications.requestPermissions();
+    if (requested.receive === 'granted') {
+      setPermission('granted');
+      await PushNotifications.register();
+      return 'granted' as PushPermission;
+    }
+    setPermission('denied');
+    return 'denied' as PushPermission;
+  }, [native]);
+
+  return { permission, requestPermission };
 }

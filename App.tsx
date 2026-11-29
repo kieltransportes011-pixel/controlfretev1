@@ -23,6 +23,10 @@ import { supabase } from './supabase';
 import { Loader2, ShieldAlert, Cloud, DollarSign } from 'lucide-react';
 import { useSubscription } from './hooks/useSubscription';
 import { usePushNotifications } from './hooks/usePushNotifications';
+import { useOfflineQueue } from './hooks/useOfflineQueue';
+import { newId } from './utils/offlineQueue';
+import { formatCurrency } from './utils';
+import { OfflineQueueBanner } from './components/OfflineQueueBanner';
 import { WorkCalendar } from './components/WorkCalendar';
 import { LandingPage } from './components/LandingPage';
 import { AdminDashboard } from './components/AdminDashboard';
@@ -230,6 +234,8 @@ export default function App() {
     description: ''
   });
   const [showFreightNotice, setShowFreightNotice] = useState(false);
+  // Atalho "Abasteci": abre a tela de despesa já em Combustível.
+  const [expenseMode, setExpenseMode] = useState<'default' | 'fuel'>('default');
   // Tour do app: abre sozinho no primeiro acesso de contas novas.
   const [showTour, setShowTour] = useState(false);
   const tourCheckedFor = useRef<string | null>(null);
@@ -268,7 +274,12 @@ export default function App() {
 
   // Subscription Hook
   const { isActive, isExpired, daysRemaining, isTrial } = useSubscription(currentUser);
-  usePushNotifications(currentUser?.id);
+  const push = usePushNotifications(currentUser?.id);
+  // Lançamentos feitos sem internet: ficam no celular e são enviados quando o sinal volta.
+  const offlineQueue = useOfflineQueue(currentUser?.id, ({ sent, rejected }) => {
+    if (sent) { toastSuccess(sent === 1 ? 'O lançamento feito sem internet foi enviado.' : `${sent} lançamentos feitos sem internet foram enviados.`); fetchData(); }
+    rejected.forEach(r => toastError(`Não foi possível enviar: ${r}`));
+  });
 
   // Guard for direct URL access to Pro features
   useEffect(() => {
@@ -977,6 +988,7 @@ Obs: ${of.description || 'Sem observações'}`;
   return (
     <>
       <Layout>
+        <OfflineQueueBanner items={offlineQueue.items} syncing={offlineQueue.syncing} onRetry={offlineQueue.flush} />
         <AnimatePresence mode="wait">
           {syncing && (
             <div className="fixed top-2 right-2 z-50 bg-brand/10 backdrop-blur-sm p-1.5 rounded-full flex items-center gap-1.5 border border-brand/20">
@@ -1002,7 +1014,10 @@ Obs: ${of.description || 'Sem observações'}`;
                   if (!isActive && countFreightsThisMonth(freights) >= FREE_MONTHLY_FREIGHTS) return handleOpenUpgrade('LIMIT');
                   setFormData(undefined); setView('ADD_FREIGHT');
                 }}
-                onAddExpense={() => setView('ADD_EXPENSE')}
+                onAddExpense={() => { setExpenseMode('default'); setView('ADD_EXPENSE'); }}
+                onAddFuel={() => { setExpenseMode('fuel'); setView('ADD_EXPENSE'); }}
+                pushPermission={push.permission}
+                onActivatePush={push.requestPermission}
                 onViewSchedule={() => setView('RECEIVABLES')}
                 onOpenCalculator={() => setView('CALCULATOR')}
                 onViewGoals={() => setView('GOALS')}
@@ -1113,8 +1128,9 @@ Obs: ${of.description || 'Sem observações'}`;
                         handleOpenUpgrade('LIMIT');
                         return;
                       }
-                      // Insert new freight
-                      const { error } = await supabase.from('freights').insert([{
+                      // Insert new freight (sem internet, fica na fila do celular)
+                      const freightResult = await offlineQueue.insertOrQueue('freights', {
+                        id: newId(),
                         user_id: currentUser.id,
                         date: f.date,
                         client: f.client,
@@ -1135,10 +1151,11 @@ Obs: ${of.description || 'Sem observações'}`;
                         bank_account_id: f.bank_account_id || null,
                         vehicle_id: f.vehicle_id || null,
                         distribution: f.distribution // New dynamic field
-                      }]);
-                      if (error) throw error;
+                      }, `Frete ${f.client || ''} ${formatCurrency(f.totalValue)}`.replace(/\s+/g, ' '));
 
-                      if (f.vehicle_id && f.distance_km) {
+                      if (freightResult === 'queued') {
+                        toastSuccess('Sem internet: o frete ficou salvo no celular e será enviado quando o sinal voltar.');
+                      } else if (f.vehicle_id && f.distance_km) {
                         const vehicle = vehicles.find(v => v.id === f.vehicle_id);
                         if (vehicle) {
                           const { error: kmError } = await supabase.from('vehicles').update({
@@ -1185,9 +1202,12 @@ Obs: ${of.description || 'Sem observações'}`;
               <AddExpense
                 user={currentUser}
                 vehicles={vehicles}
+                mode={expenseMode}
+                expenses={expenses}
                 onSave={async (e) => {
                   if (!currentUser) return;
-                  await supabase.from('expenses').insert([{
+                  const expenseResult = await offlineQueue.insertOrQueue('expenses', {
+                    id: newId(),
                     user_id: currentUser.id,
                     date: e.date,
                     description: e.description,
@@ -1198,7 +1218,13 @@ Obs: ${of.description || 'Sem observações'}`;
                     vehicle_id: e.vehicle_id || null,
                     liters: e.liters || null,
                     odometer_km: e.odometer_km || null
-                  }]);
+                  }, `${e.description} ${formatCurrency(e.value)}`).catch((err) => { toastError('Erro ao salvar: ' + (err?.message || 'tente novamente')); return 'error' as const; });
+                  if (expenseResult === 'error') return;
+                  if (expenseResult === 'queued') {
+                    toastSuccess('Sem internet: a despesa ficou salva no celular e será enviada quando o sinal voltar.');
+                    setView('DASHBOARD');
+                    return;
+                  }
 
                   // Abastecimento com KM informado tambem conta como uma
                   // leitura de odometro (Fase 2) - mesma logica de
@@ -1271,6 +1297,8 @@ Obs: ${of.description || 'Sem observações'}`;
             <motion.div key="receivables" variants={viewVariants} initial="initial" animate="animate" exit="exit">
               <Schedule
                 freights={freights}
+                clients={clients}
+                issuerName={settings.issuerName}
                 onReceivePayment={async (freightId) => {
                   try {
                     const f = freights.find(item => item.id === freightId);

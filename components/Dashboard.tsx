@@ -42,6 +42,11 @@ import { StatsGrid } from './Dashboard/StatsGrid';
 import { FirstStepsCard } from './FirstStepsCard';
 import { TrialEndedModal } from './TrialEndedModal';
 import { FloatingActions } from './Dashboard/FloatingActions';
+import { ProRenewalCard } from './ProRenewalCard';
+import { getRenewalState } from '../utils/proRenewal';
+import { PushOptInCard } from './PushOptInCard';
+import { CheckoutRecoveryCard } from './CheckoutRecoveryCard';
+import type { PushPermission } from '../hooks/usePushNotifications';
 
 interface DashboardProps {
   user: User;
@@ -55,6 +60,9 @@ interface DashboardProps {
   maintenancePlans: VehicleMaintenancePlan[];
   onAddFreight: () => void;
   onAddExpense: () => void;
+  onAddFuel?: () => void;
+  pushPermission?: PushPermission;
+  onActivatePush?: () => Promise<PushPermission>;
   onViewSchedule: () => void;
   onOpenCalculator: () => void;
   onViewGoals: () => void;
@@ -72,7 +80,7 @@ interface DashboardProps {
   loading?: boolean;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, accountsPayable, extraIncomes, settings, vehicles, maintenanceLogs, maintenancePlans, onAddFreight, onAddExpense, onViewSchedule, onOpenCalculator, onViewGoals, onUpgrade, onViewAgenda, onRequestUpgrade, onViewClients, onViewFleet, onViewMaintenance, onViewFinancial, onViewPartners, onOpenAdmin, onAddExtraIncome, onDeleteExtraIncome, loading }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, accountsPayable, extraIncomes, settings, vehicles, maintenanceLogs, maintenancePlans, onAddFreight, onAddExpense, onAddFuel, pushPermission = 'unsupported', onActivatePush, onViewSchedule, onOpenCalculator, onViewGoals, onUpgrade, onViewAgenda, onRequestUpgrade, onViewClients, onViewFleet, onViewMaintenance, onViewFinancial, onViewPartners, onOpenAdmin, onAddExtraIncome, onDeleteExtraIncome, loading }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showBillAlert, setShowBillAlert] = useState(true);
   const [showUsageBanner, setShowUsageBanner] = useState(false);
@@ -282,6 +290,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
   // Dias que faltam do teste grátis (mesma conta do resto do app: 7 dias ou a data salva no perfil).
   const trialDaysRemaining = isTrial ? daysRemaining : 0;
   const freightTotal = useMemo(() => freights.reduce((sum, f) => sum + (f.totalValue || 0), 0), [freights]);
+  // Aviso de renovação: PRO perto de vencer, ou vencido há pouco (e sem teste grátis rodando).
+  const renewalState = useMemo(() => {
+    const s = getRenewalState(user.premiumUntil);
+    if (s.kind === 'expired' && isActive) return { kind: 'none' } as const;
+    return s;
+  }, [user.premiumUntil, isActive]);
 
   return (
     <div className="pb-24 space-y-6 animate-fadeIn">
@@ -346,6 +360,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
         </div>
       )}
 
+      {/* Começou a pagar e não terminou */}
+      {!loading && <CheckoutRecoveryCard userId={user.id} isPro={!!user.isPremium} onFinish={onUpgrade} />}
+
+      {/* Renovação do PRO */}
+      {!loading && <ProRenewalCard state={renewalState} onRenew={onUpgrade} />}
+
       {/* Trial Banner: nos 3 últimos dias fica laranja e mostra o que muda depois */}
       {isTrial && trialDaysRemaining > 0 && (() => {
         const ending = trialDaysRemaining <= 3;
@@ -386,6 +406,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
           onAddFreight={onAddFreight}
           onAddExpense={onAddExpense}
         />
+      )}
+
+      {/* Ativar avisos no celular (depois do primeiro frete) */}
+      {!loading && onActivatePush && (
+        <PushOptInCard permission={pushPermission} freightCount={freights.length} onActivate={onActivatePush} />
       )}
 
       {/* Plano gratuito: contador de fretes do mês */}
@@ -745,6 +770,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
         onAddFreight={onAddFreight}
         onAddExpense={onAddExpense}
         onAddExtraIncome={() => setShowExtraIncomeModal(true)}
+        onAddFuel={onAddFuel}
       />
     </div>
   );
