@@ -92,6 +92,8 @@ export const Settings: React.FC<SettingsProps> = ({ settings, user, onSave, onNa
 
   // Divisão do frete e dados do recibo: rascunho local até a pessoa salvar.
   const savedParts = useMemo(() => defaultParts(settings), [settings]);
+  // Contas criadas pelo Google podem não ter nome no perfil: usa o nome do recibo
+  const displayName = (user?.name || '').trim() || (settings.issuerName || '').trim();
   const savedReceipt = useMemo(() => receiptFromSettings(settings, user?.name), [settings, user?.name]);
   const [parts, setParts] = useState<PercentageCategory[]>(savedParts);
   const [receipt, setReceipt] = useState<ReceiptForm>(savedReceipt);
@@ -347,7 +349,7 @@ export const Settings: React.FC<SettingsProps> = ({ settings, user, onSave, onNa
                   <input type="file" ref={logoUpload.fileInputRef} className="hidden" accept="image/jpeg, image/png" onChange={logoUpload.handleFileSelect} />
                   <button
                     onClick={() => { if (!isActive) { onNavigate('PAYMENT'); return; } logoUpload.fileInputRef.current?.click(); }}
-                    className="text-xs font-black text-brand mt-0.5"
+                    className="text-xs font-black text-brand dark:text-brand-400 mt-0.5"
                   >
                     {!isActive ? 'Recurso PRO' : receipt.logo ? 'Trocar logo' : 'Adicionar logo'}
                   </button>
@@ -443,14 +445,16 @@ export const Settings: React.FC<SettingsProps> = ({ settings, user, onSave, onNa
             <div className="w-16 h-16 rounded-full overflow-hidden bg-slate-700 flex items-center justify-center text-xl font-black border-2 border-white/20">
               {avatarUpload.previewUrl ? <img src={avatarUpload.previewUrl} alt="" className="w-full h-full object-cover" />
                 : user.profile_photo_url ? <img src={user.profile_photo_url} alt="" className="w-full h-full object-cover" />
-                  : initials(user.name)}
+                  : initials(displayName)}
             </div>
             <span className="absolute -right-0.5 -bottom-0.5 w-6 h-6 rounded-full bg-white text-slate-800 flex items-center justify-center shadow">
               {avatarUpload.uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
             </span>
           </button>
           <div className="min-w-0 flex-1">
-            <p className="text-lg font-black truncate">{user.name || 'Seu nome'}</p>
+            {displayName
+              ? <p className="text-lg font-black truncate" data-testid="nome-perfil">{displayName}</p>
+              : <button onClick={() => setPage('RECEIPT')} className="text-lg font-black truncate underline decoration-white/40 underline-offset-4" data-testid="nome-perfil">Adicionar seu nome</button>}
             <p className="text-xs font-semibold text-slate-300 truncate">{user.email}</p>
             <span className={`inline-block mt-1.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide ${badge.tone === 'pro' ? 'bg-amber-400 text-amber-950' : badge.tone === 'trial' ? 'bg-sky-300 text-sky-950' : 'bg-white/15 text-white'}`} data-testid="selo-plano">
               {badge.tone === 'pro' && <Crown className="inline w-3 h-3 -mt-0.5 mr-1" />}{badge.label}
