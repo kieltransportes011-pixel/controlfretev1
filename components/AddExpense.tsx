@@ -5,15 +5,21 @@ import { Button } from './Button';
 import { Card } from './Card';
 import { ChevronLeft, Wallet, Briefcase, Truck, CheckCircle, Fuel, Wrench, Receipt, Utensils, Tag, Landmark } from 'lucide-react';
 import { useBankAccounts } from '../hooks/useBankAccounts';
+import { previewFuel } from '../utils/fuelEntry';
 
 interface AddExpenseProps {
   user: User;
   vehicles?: Vehicle[];
   onSave: (expense: Expense) => void;
   onCancel: () => void;
+  // 'fuel' = atalho "Abasteci": já vem em Combustível, com o caminhão escolhido e a média na hora.
+  mode?: 'default' | 'fuel';
+  expenses?: Expense[];
 }
 
-export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onSave, onCancel }) => {
+export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onSave, onCancel, mode = 'default', expenses = [] }) => {
+  const isFuel = mode === 'fuel';
+  const activeVehicles = vehicles.filter(v => v.status !== 'vendido' && v.status !== 'inativo');
   const [value, setValue] = useState<string>('');
   const [description, setDescription] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
@@ -22,9 +28,14 @@ export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onS
   const [isSuccess, setIsSuccess] = useState(false);
   const { accounts } = useBankAccounts(user);
   const [selectedAccount, setSelectedAccount] = useState<string>('');
-  const [vehicleId, setVehicleId] = useState<string>('');
+  const [vehicleId, setVehicleId] = useState<string>(isFuel && activeVehicles.length === 1 ? activeVehicles[0].id : '');
   const [liters, setLiters] = useState('');
   const [odometerKm, setOdometerKm] = useState('');
+
+  const fuel = category === 'FUEL'
+    ? previewFuel({ expenses, vehicleId: vehicleId || undefined, km: parseFloat(odometerKm) || undefined, liters: parseFloat(liters) || undefined, value: parseFloat(value) || undefined })
+    : null;
+  const nf = (n: number, d = 2) => n.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,8 +77,10 @@ export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onS
         <div className="bg-red-100 dark:bg-red-900/30 p-6 rounded-full mb-6 animate-bounce">
           <CheckCircle className="w-16 h-16 text-red-600 dark:text-red-400" />
         </div>
-        <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-2">Despesa Registrada!</h2>
-        <p className="text-slate-500 dark:text-slate-400">O valor foi descontado do saldo.</p>
+        <h2 className="text-2xl font-bold text-slate-800 dark:text-white mb-2">{isFuel ? 'Abastecimento registrado!' : 'Despesa Registrada!'}</h2>
+        <p className="text-slate-500 dark:text-slate-400">
+          {fuel?.kmPerLiter ? `Média deste tanque: ${nf(fuel.kmPerLiter)} km/L.` : 'O valor foi descontado do saldo.'}
+        </p>
       </div>
     );
   }
@@ -78,14 +91,14 @@ export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onS
         <button onClick={onCancel} className="p-2 -ml-2 text-slate-600 hover:bg-slate-100 rounded-full">
           <ChevronLeft className="w-6 h-6" />
         </button>
-        <h1 className="text-xl font-bold text-slate-800 dark:text-white ml-2">Nova Despesa</h1>
+        <h1 className="text-xl font-bold text-slate-800 dark:text-white ml-2">{isFuel ? 'Abastecimento' : 'Nova Despesa'}</h1>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Main Inputs */}
         <Card className="space-y-4 border-t-4 border-t-red-500">
           <div>
-            <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Valor da Saída (R$)</label>
+            <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">{isFuel ? 'Valor do abastecimento (R$)' : 'Valor da Saída (R$)'}</label>
             <input
               type="number"
               step="0.01"
@@ -97,7 +110,7 @@ export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onS
             />
           </div>
 
-          <div>
+          {!isFuel && <div>
             <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Categoria</label>
             <div className="relative">
               <select
@@ -119,11 +132,11 @@ export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onS
                 {category === 'OTHER' && <Tag className="w-5 h-5" />}
               </div>
             </div>
-          </div>
+          </div>}
 
           {vehicles.length > 0 && (
             <div>
-              <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Veículo <span className="text-slate-400 font-normal">(Opcional)</span></label>
+              <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Veículo <span className="text-slate-400 font-normal">{isFuel ? '(para calcular a média)' : '(Opcional)'}</span></label>
               <select
                 value={vehicleId}
                 onChange={(e) => setVehicleId(e.target.value)}
@@ -140,7 +153,7 @@ export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onS
           {category === 'FUEL' && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Litros <span className="text-slate-400 font-normal">(Opcional)</span></label>
+                <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">Litros <span className="text-slate-400 font-normal">{isFuel ? '' : '(Opcional)'}</span></label>
                 <input
                   type="number"
                   step="0.01"
@@ -152,7 +165,7 @@ export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onS
               </div>
               {vehicleId && (
                 <div>
-                  <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">KM no painel <span className="text-slate-400 font-normal">(Opcional)</span></label>
+                  <label className="block text-sm font-medium text-slate-600 dark:text-slate-400 mb-1">KM no painel <span className="text-slate-400 font-normal">{isFuel ? '' : '(Opcional)'}</span></label>
                   <input
                     type="number"
                     value={odometerKm}
@@ -162,6 +175,30 @@ export const AddExpense: React.FC<AddExpenseProps> = ({ user, vehicles = [], onS
                   />
                 </div>
               )}
+            </div>
+          )}
+
+          {category === 'FUEL' && fuel && (fuel.pricePerLiter || fuel.kmPerLiter || (isFuel && vehicleId)) && (
+            <div data-testid="fuel-preview" className="rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 p-3 grid grid-cols-3 gap-2 text-center">
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Média</p>
+                <p className="text-base font-black text-slate-800 dark:text-white tabular-nums">{fuel.kmPerLiter ? `${nf(fuel.kmPerLiter)} km/L` : '--'}</p>
+              </div>
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Preço do litro</p>
+                <p className="text-base font-black text-slate-800 dark:text-white tabular-nums">{fuel.pricePerLiter ? `R$ ${nf(fuel.pricePerLiter)}` : '--'}</p>
+              </div>
+              <div>
+                <p className="text-[9px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Custo por km</p>
+                <p className="text-base font-black text-slate-800 dark:text-white tabular-nums">{fuel.costPerKm ? `R$ ${nf(fuel.costPerKm)}` : '--'}</p>
+              </div>
+              <p className="col-span-3 text-[10px] font-semibold text-amber-800 dark:text-amber-200">
+                {fuel.kmSinceLast
+                  ? `${nf(fuel.kmSinceLast, 0)} km rodados desde o último abastecimento (${nf(fuel.previousKm as number, 0)} km).`
+                  : vehicleId
+                    ? 'Informe os litros e o KM do painel. A média aparece a partir do segundo abastecimento com KM.'
+                    : 'Escolha o caminhão para calcular a média.'}
+              </p>
             </div>
           )}
 

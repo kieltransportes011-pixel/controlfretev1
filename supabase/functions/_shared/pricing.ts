@@ -38,6 +38,8 @@ export const getCheckoutItem = (planType: string, now: number = Date.now()) => {
 // Descobre qual plano foi pago, a partir dos dados do pagamento no Mercado Pago.
 // Pagamentos antigos (sem essa informação) continuam valendo como anual.
 export const getPaidPlan = (paymentData: any): 'monthly' | 'annual' => {
+    // Cobrança da assinatura mensal automática (Mercado Pago "preapproval"): sempre mensal.
+    if (paymentData?.operation_type === 'recurring_payment' || paymentData?.metadata?.preapproval_id) return 'monthly';
     const fromMetadata = paymentData?.metadata?.plan;
     const itemId = paymentData?.additional_info?.items?.[0]?.id;
     if (fromMetadata === 'monthly' || itemId === 'pro_monthly') return 'monthly';
@@ -56,4 +58,29 @@ export const getPremiumUntil = (paymentData: any): Date => {
         until.setFullYear(until.getFullYear() + 1);
     }
     return until;
+};
+
+// Assinatura mensal com renovação automática no cartão (preparada, ainda não está no ar).
+// Sem preço de Black Friday: a promoção vale só para a compra avulsa.
+export const SUBSCRIPTION_MONTHLY_PRICE = 9.90;
+export const getSubscriptionBody = (p: { userId: string; email: string; backUrl: string }) => ({
+    reason: 'Control Frete PRO - assinatura mensal',
+    external_reference: p.userId,
+    payer_email: p.email,
+    back_url: p.backUrl,
+    auto_recurring: {
+        frequency: 1,
+        frequency_type: 'months',
+        transaction_amount: SUBSCRIPTION_MONTHLY_PRICE,
+        currency_id: 'BRL',
+    },
+    status: 'pending',
+});
+
+// O que muda no perfil quando o Mercado Pago avisa que a assinatura mudou de situação.
+// O PRO em si só é liberado pelo pagamento aprovado (fluxo de sempre); aqui só guardamos a situação.
+// Cancelada ou pausada: o PRO continua até o premium_until que já foi pago, depois vence sozinho.
+export const subscriptionProfileUpdate = (preapproval: { id: string; status: string }) => {
+    const map: Record<string, string> = { authorized: 'ativa', pending: 'pendente', paused: 'pausada', cancelled: 'cancelada' };
+    return { subscription_id: preapproval.id, subscription_status: map[preapproval.status] ?? preapproval.status };
 };

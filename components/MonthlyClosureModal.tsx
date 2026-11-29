@@ -1,7 +1,9 @@
 import React, { useRef } from 'react';
 import { Freight, Expense, AppSettings, ExtraIncome } from '../types';
 import { formatCurrency, formatDate } from '../utils';
-import { X, Printer, FileText } from 'lucide-react';
+import { X, Printer, FileText, FileDown, Loader2 } from 'lucide-react';
+import { buildClosurePdf } from '../utils/pdfDocs';
+import { saveOrShareFile } from '../utils/saveFile';
 import { Button } from './Button';
 
 interface MonthlyClosureModalProps {
@@ -47,6 +49,17 @@ export const MonthlyClosureModal: React.FC<MonthlyClosureModalProps> = ({ month,
     const netDriver = totalDriver - (expensesBySource['DRIVER'] || 0);
     const netReserve = totalReserve - (expensesBySource['RESERVE'] || 0);
     const totalExpenses = expenses.reduce((acc, e) => acc + e.value, 0);
+
+    const [pdfBusy, setPdfBusy] = React.useState(false);
+    const handlePdf = async () => {
+        setPdfBusy(true);
+        try {
+            const blob = await buildClosurePdf({ title: title || 'Relatório Financeiro', period: monthName, docId, freights, expenses, extraIncomes, settings });
+            await saveOrShareFile(blob, `control-frete-${(title || 'relatorio').toLowerCase().normalize('NFD').replace(/[^\w]+/g, '-')}-${docId}.pdf`, title || 'Relatório Financeiro');
+        } finally {
+            setPdfBusy(false);
+        }
+    };
 
     const handlePrint = () => {
         const content = printRef.current;
@@ -304,9 +317,13 @@ export const MonthlyClosureModal: React.FC<MonthlyClosureModalProps> = ({ month,
                     <Button variant="secondary" onClick={onClose} className="flex-1">
                         Fechar Previa
                     </Button>
-                    <Button onClick={handlePrint} className="flex-1 shadow-lg shadow-blue-500/20">
+                    <Button variant="outline" onClick={handlePrint} className="hidden sm:flex flex-1">
                         <Printer className="w-4 h-4 mr-2" />
-                        Imprimir ou Salvar PDF
+                        Imprimir
+                    </Button>
+                    <Button onClick={handlePdf} disabled={pdfBusy} data-testid="fechamento-pdf" className="flex-1 shadow-lg shadow-blue-500/20">
+                        {pdfBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileDown className="w-4 h-4 mr-2" />}
+                        Baixar PDF
                     </Button>
                 </div>
             </div>

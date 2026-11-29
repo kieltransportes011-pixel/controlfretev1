@@ -1,7 +1,9 @@
 import React, { useRef } from 'react';
 import { Freight, AppSettings } from '../types';
 import { formatCurrency, formatDate } from '../utils';
-import { X, Printer, MessageCircle, Share2 } from 'lucide-react';
+import { X, Printer, MessageCircle, Share2, FileDown, Loader2 } from 'lucide-react';
+import { buildReceiptPdf } from '../utils/pdfDocs';
+import { saveOrShareFile } from '../utils/saveFile';
 import { Button } from './Button';
 
 interface ReceiptModalProps {
@@ -69,6 +71,18 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ freight, settings, o
       printWindow.document.write('</body></html>');
       printWindow.document.close();
       printWindow.print();
+    }
+  };
+
+  const [pdfBusy, setPdfBusy] = React.useState(false);
+  const handlePdf = async () => {
+    setPdfBusy(true);
+    try {
+      const blob = await buildReceiptPdf(freight, settings);
+      const name = `recibo-${(freight.client || 'frete').normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase()}-${freight.date}.pdf`;
+      await saveOrShareFile(blob, name, 'Recibo de frete');
+    } finally {
+      setPdfBusy(false);
     }
   };
 
@@ -274,7 +288,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ freight, settings, o
             <MessageCircle className="w-4 h-4 mr-2" />
             WhatsApp
           </Button>
-          <Button onClick={handlePrint} className="flex-1 min-w-[120px]">
+          <Button onClick={handlePdf} disabled={pdfBusy} data-testid="recibo-pdf" className="flex-1 min-w-[120px]">
+            {pdfBusy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <FileDown className="w-4 h-4 mr-2" />}
+            PDF
+          </Button>
+          <Button variant="outline" onClick={handlePrint} className="hidden sm:flex flex-1 min-w-[120px]">
             <Printer className="w-4 h-4 mr-2" />
             Imprimir
           </Button>

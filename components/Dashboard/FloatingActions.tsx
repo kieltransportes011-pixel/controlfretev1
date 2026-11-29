@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, TrendingUp, Minus, Calculator } from 'lucide-react';
+import { Plus, TrendingUp, Minus, Calculator, Fuel } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface FloatingActionsProps {
@@ -8,6 +8,7 @@ interface FloatingActionsProps {
     onAddFreight: () => void;
     onAddExpense: () => void;
     onAddExtraIncome: () => void;
+    onAddFuel?: () => void;
 }
 
 export const FloatingActions: React.FC<FloatingActionsProps> = ({
@@ -15,7 +16,8 @@ export const FloatingActions: React.FC<FloatingActionsProps> = ({
     setIsMenuOpen,
     onAddFreight,
     onAddExpense,
-    onAddExtraIncome
+    onAddExtraIncome,
+    onAddFuel
 }) => {
     return (
         <>
@@ -32,6 +34,18 @@ export const FloatingActions: React.FC<FloatingActionsProps> = ({
                             >
                                 Novo Frete <TrendingUp className="w-4 h-4" />
                             </motion.button>
+
+                            {onAddFuel && (
+                                <motion.button
+                                    initial={{ opacity: 0, y: 10, scale: 0.8 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: 10, scale: 0.8 }}
+                                    onClick={() => { onAddFuel(); setIsMenuOpen(false); }}
+                                    className="flex items-center gap-3 px-4 py-2.5 bg-amber-500 text-white rounded-xl shadow-lg shadow-amber-500/20 font-black text-[10px] uppercase tracking-widest whitespace-nowrap overflow-hidden"
+                                >
+                                    Abasteci <Fuel className="w-4 h-4" />
+                                </motion.button>
+                            )}
 
                             <motion.button
                                 initial={{ opacity: 0, y: 10, scale: 0.8 }}

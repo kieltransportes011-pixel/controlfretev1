@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { VehicleTires } from './VehicleTires';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Vehicle, VehicleStatus, MaintenanceLog, Freight, Expense, VehicleInspection, Driver, OdometerReading, OdometerSource, VehicleMaintenancePlan, InspectionIssue, IssueSeverity, VehicleDocument, VehicleDocumentType } from '../types';
 import { Card } from './Card';
@@ -534,6 +535,8 @@ export const VehicleDetails: React.FC<VehicleDetailsProps> = ({ vehicle, mainten
           )}
         </div>
       </Card>
+
+      <VehicleTires vehicle={vehicle} userId={vehicle.user_id} />
 
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
