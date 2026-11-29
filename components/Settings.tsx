@@ -18,9 +18,10 @@ interface SettingsProps {
   onSave: (newSettings: AppSettings) => Promise<void>;
   onNavigate: (view: ViewState) => void;
   onUpdateUser?: (user: User) => Promise<void>;
+  onOpenTour?: () => void;
 }
 
-export const Settings: React.FC<SettingsProps> = ({ settings, user, onSave, onNavigate, onUpdateUser }) => {
+export const Settings: React.FC<SettingsProps> = ({ settings, user, onSave, onNavigate, onUpdateUser, onOpenTour }) => {
   const { isTrial, isActive, daysRemaining } = useSubscription(user);
   const { success: toastSuccess, error: toastError } = useToast();
 
@@ -671,6 +672,14 @@ export const Settings: React.FC<SettingsProps> = ({ settings, user, onSave, onNa
           <p className="text-center text-xs text-slate-400 dark:text-slate-500 mt-2">
             Precisa de ajuda? Abra um ticket e responderemos em breve.
           </p>
+          {onOpenTour && (
+            <button
+              onClick={onOpenTour}
+              className="w-full mt-3 py-3 rounded-xl font-bold text-brand dark:text-brand-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+            >
+              Ver o tour do app
+            </button>
+          )}
         </Card>
       </section>
 
