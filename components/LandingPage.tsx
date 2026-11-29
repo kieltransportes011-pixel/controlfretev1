@@ -115,10 +115,10 @@ interface LandingPageProps {
 
 // Telas que giram no celular do topo
 const heroScreens = [
-    '/assets/landing/dashboard.jpg',
-    '/assets/landing/finances.jpg',
-    '/assets/landing/history.jpg',
-    '/assets/landing/frota.jpg',
+    '/assets/landing/dashboard-2026-11.jpg',
+    '/assets/landing/finances-2026-11.jpg',
+    '/assets/landing/history-2026-11.jpg',
+    '/assets/landing/frota-2026-11.jpg',
 ];
 
 // Recursos mostrados na seção que acompanha a rolagem
@@ -126,30 +126,30 @@ const featuresData = [
     {
         tag: 'Painel',
         title: 'Tudo o que entrou e saiu, numa tela só',
-        desc: 'Faturamento da semana, do mês e saldo líquido assim que você abre o app. Sem planilha, sem caderninho.',
+        desc: 'O lucro do mês, quanto faturou, quanto gastou e o que falta receber, assim que você abre o app. Sem planilha, sem caderninho.',
         icon: LayoutDashboard,
-        imageSrc: '/assets/landing/dashboard.jpg',
+        imageSrc: '/assets/landing/dashboard-2026-11.jpg',
     },
     {
         tag: 'Contas',
         title: 'Nunca mais esqueça uma conta',
-        desc: 'Veja o que tem a pagar e a receber, o que está vencido, e marque como pago com um toque.',
+        desc: 'Veja o que tem a receber e a pagar, o que está atrasado, cobre o cliente pelo WhatsApp e marque como recebido com um toque.',
         icon: DollarSign,
-        imageSrc: '/assets/landing/finances.jpg',
+        imageSrc: '/assets/landing/finances-2026-11.jpg',
     },
     {
         tag: 'Histórico',
         title: 'O lucro real de cada frete',
-        desc: 'Cada viagem com a parte da empresa, do motorista e da reserva. Gere o relatório em PDF quando precisar.',
+        desc: 'Mês a mês: o que entrou, o que saiu e o resultado. Busque por cliente ou rota, veja a divisão de cada frete e exporte em planilha ou PDF.',
         icon: Clock,
-        imageSrc: '/assets/landing/history.jpg',
+        imageSrc: '/assets/landing/history-2026-11.jpg',
     },
     {
         tag: 'Frota',
         title: 'Seus caminhões sob controle',
         desc: 'KM atualizado sozinho, alerta de revisão, checklist de inspeção, documentos e lucro por caminhão.',
         icon: Truck,
-        imageSrc: '/assets/landing/frota.jpg',
+        imageSrc: '/assets/landing/frota-2026-11.jpg',
     },
 ];
 
@@ -325,7 +325,7 @@ const Navbar = ({ onLogin, blackFriday }: { onLogin: () => void; blackFriday: bo
             {blackFriday && <BlackFridayBar />}
             <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between">
                 <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="flex items-center gap-2.5">
-                    <img src="/logo-official.png" alt="Control Frete" className="w-10 h-10 object-contain" />
+                    <img src="/logo-symbol.png" alt="" className="h-8 w-auto object-contain" />
                     <span className="text-white font-extrabold tracking-tight text-lg">
                         Control <span className="text-blue-400">Frete</span>
                     </span>
@@ -511,9 +511,9 @@ const Hero = ({ onLogin, blackFriday }: { onLogin: () => void; blackFriday: bool
                         transition={{ opacity: { delay: 1.1 }, x: { delay: 1.1, type: 'spring' }, y: { repeat: Infinity, duration: 5, delay: 1.5 } }}
                         className="absolute left-0 sm:left-4 lg:-left-6 top-16 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/15 p-3.5 sm:p-4 shadow-2xl"
                     >
-                        <div className="text-[10px] sm:text-xs text-slate-300 font-medium mb-1">Faturamento do mês</div>
+                        <div className="text-[10px] sm:text-xs text-slate-300 font-medium mb-1">Lucro do mês</div>
                         <div className="text-lg sm:text-2xl font-extrabold text-white tabular-nums">
-                            <CountUp to={10680} prefix="R$ " decimals={2} />
+                            <CountUp to={9944} prefix="R$ " decimals={2} />
                         </div>
                         <div className="mt-1 text-[10px] sm:text-xs font-bold text-emerald-400 flex items-center gap-1">
                             <TrendingUp className="w-3.5 h-3.5" /> lucro no azul
@@ -989,7 +989,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
 
                 <footer className="border-t border-white/5 py-10 px-4 text-center pb-28 md:pb-10">
                     <div className="flex items-center justify-center gap-2 mb-4">
-                        <img src="/logo-official.png" alt="" className="w-7 h-7 object-contain" />
+                        <img src="/logo-symbol.png" alt="" className="h-6 w-auto object-contain" />
                         <span className="font-extrabold text-white">
                             Control <span className="text-blue-400">Frete</span>
                         </span>
