@@ -64,6 +64,9 @@ const alreadySeen = () => {
     }
 };
 
+// Usado por outras janelas para não abrirem por cima desta.
+export const whatsNewAlreadySeen = alreadySeen;
+
 interface WhatsNewModalProps {
     isPremium: boolean;
     onUpgrade: () => void;

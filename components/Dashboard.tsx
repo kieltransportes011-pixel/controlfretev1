@@ -39,6 +39,8 @@ import {
 } from 'recharts';
 import { motion, AnimatePresence } from 'framer-motion';
 import { StatsGrid } from './Dashboard/StatsGrid';
+import { FirstStepsCard } from './FirstStepsCard';
+import { TrialEndedModal } from './TrialEndedModal';
 import { FloatingActions } from './Dashboard/FloatingActions';
 
 interface DashboardProps {
@@ -115,15 +117,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
       return dueDate <= in3Days;
     });
   }, [accountsPayable]);
-
-  const trialDaysRemaining = useMemo(() => {
-    if (user.isPremium) return 0;
-    const start = new Date(user.createdAt);
-    const now = new Date();
-    const diffMs = now.getTime() - start.getTime();
-    const diffDays = diffMs / (1000 * 60 * 60 * 24);
-    return Math.max(0, Math.ceil(15 - diffDays));
-  }, [user]);
 
   const stats: DashboardStats = useMemo(() => {
     const now = new Date();
@@ -285,10 +278,23 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
     return weekData;
   }, [freights]);
 
-  const { isActive, isTrial } = useSubscription(user);
+  const { isActive, isTrial, daysRemaining, trialEndDate } = useSubscription(user);
+  // Dias que faltam do teste grátis (mesma conta do resto do app: 7 dias ou a data salva no perfil).
+  const trialDaysRemaining = isTrial ? daysRemaining : 0;
+  const freightTotal = useMemo(() => freights.reduce((sum, f) => sum + (f.totalValue || 0), 0), [freights]);
 
   return (
     <div className="pb-24 space-y-6 animate-fadeIn">
+      {/* Fim do teste PRO (aparece uma vez) */}
+      {!loading && !isActive && (
+        <TrialEndedModal
+          trialEndDate={trialEndDate}
+          freightCount={freights.length}
+          freightTotal={freightTotal}
+          onUpgrade={onUpgrade}
+          onAddFreight={onAddFreight}
+        />
+      )}
       {/* Header */}
       <header className="flex justify-between items-center pb-1">
         <div className="flex items-center gap-3">
@@ -340,22 +346,46 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
         </div>
       )}
 
-      {/* Trial Banner */}
-      {isTrial && trialDaysRemaining > 0 && (
-        <div className="bg-gradient-to-r from-brand to-blue-600 text-white p-4 rounded-2xl flex items-center justify-between shadow-lg shadow-brand/20">
-          <div className="flex items-center gap-3">
-            <div className="bg-white/20 p-2 rounded-xl">
-              <Sparkles className="w-5 h-5" />
+      {/* Trial Banner: nos 3 últimos dias fica laranja e mostra o que muda depois */}
+      {isTrial && trialDaysRemaining > 0 && (() => {
+        const ending = trialDaysRemaining <= 3;
+        const title = trialDaysRemaining === 1
+          ? 'Último dia do seu teste PRO'
+          : ending
+            ? `Seu teste PRO acaba em ${trialDaysRemaining} dias`
+            : 'Período de Teste Grátis';
+        const detail = ending
+          ? (freights.length > 0
+            ? `Você já controlou ${freights.length} ${freights.length === 1 ? 'frete' : 'fretes'} (${formatCurrency(freightTotal)}). Depois do teste: só ${FREE_MONTHLY_FREIGHTS} fretes por mês e histórico de 30 dias.`
+            : `Depois do teste: só ${FREE_MONTHLY_FREIGHTS} fretes por mês e histórico de 30 dias.`)
+          : `Você tem ${trialDaysRemaining} dias de acesso PRO liberado.`;
+        return (
+          <div className={`text-white p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg ${ending ? 'bg-gradient-to-r from-amber-500 to-orange-500 shadow-orange-500/20' : 'bg-gradient-to-r from-brand to-blue-600 shadow-brand/20'}`}>
+            <div className="flex items-center gap-3">
+              <div className="bg-white/20 p-2 rounded-xl shrink-0">
+                {ending ? <Clock className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />}
+              </div>
+              <div>
+                <p className="text-xs font-black uppercase tracking-tight">{title}</p>
+                <p className="text-[10px] opacity-90 font-bold">{detail}</p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-black uppercase tracking-tight">Período de Teste Grátis</p>
-              <p className="text-[10px] opacity-90 font-bold">Você tem {trialDaysRemaining} dias de acesso PRO liberado.</p>
-            </div>
+            <button onClick={onUpgrade} className={`bg-white px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-colors shrink-0 ${ending ? 'text-orange-600' : 'text-brand'}`}>
+              {getPlanPrices().blackFriday ? `Black Friday: ${getPlanPrices().annual}` : `Assinar com Desconto (${getPlanPrices().annual})`}
+            </button>
           </div>
-          <button onClick={onUpgrade} className="bg-white text-brand px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-colors">
-            {getPlanPrices().blackFriday ? `Black Friday: ${getPlanPrices().annual}` : `Assinar com Desconto (${getPlanPrices().annual})`}
-          </button>
-        </div>
+        );
+      })()}
+
+      {/* Primeiros passos: para quem ainda não lançou frete ou gasto */}
+      {!loading && (
+        <FirstStepsCard
+          hasFreight={freights.length > 0}
+          hasExpense={expenses.length > 0}
+          trialDaysRemaining={trialDaysRemaining}
+          onAddFreight={onAddFreight}
+          onAddExpense={onAddExpense}
+        />
       )}
 
       {/* Plano gratuito: contador de fretes do mês */}
