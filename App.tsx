@@ -1435,19 +1435,12 @@ Obs: ${of.description || 'Sem observações'}`;
                 }}
                 onNavigate={setView}
                 onOpenTour={() => setShowTour(true)}
+                onLogout={handleLogout}
                 onUpdateUser={async (u) => {
                   // We refresh profile to get latest data from DB (changes_used, url)
                   if (currentUser) fetchUserProfile(currentUser.id);
                 }}
               />
-              <div className="px-4 pb-20">
-                <button
-                  onClick={handleLogout}
-                  className="w-full py-3 rounded-xl border-2 border-red-100 text-red-600 font-bold hover:bg-red-50 dark:border-red-900/30 dark:bg-red-900/10 dark:text-red-400 transition-colors"
-                >
-                  Sair da Conta
-                </button>
-              </div>
             </motion.div>
           )}
 
