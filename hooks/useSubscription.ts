@@ -3,7 +3,7 @@ import { User } from '../types';
 
 export const useSubscription = (user: User | null) => {
     const subscriptionStatus = useMemo(() => {
-        if (!user) return { daysRemaining: 0, isExpired: true, isActive: false, isPro: false };
+        if (!user) return { daysRemaining: 0, isExpired: true, isActive: false, isPro: false, trialEndDate: null as Date | null };
 
         const now = new Date();
 
@@ -33,7 +33,9 @@ export const useSubscription = (user: User | null) => {
             isExpired: !isActive,
             isActive,
             isTrial: !isPremium && isTrialActive,
-            isPro
+            isPro,
+            // Data em que o teste grátis acaba/acabou (null para quem é PRO).
+            trialEndDate: isPremium ? null : trialEndDate
         };
     }, [user]);
 
