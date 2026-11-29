@@ -1036,6 +1036,7 @@ Obs: ${of.description || 'Sem observações'}`;
                 }}
                 onViewFinancial={() => setView('FINANCIAL')}
                 onViewPartners={() => setView('PARTNERS')}
+                onViewHistory={() => setView('HISTORY')}
                 onOpenAdmin={() => setView('ADMIN')}
                 onAddExtraIncome={async (ei) => {
                   if (!currentUser) return;
