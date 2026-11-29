@@ -23,12 +23,15 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   return (
     <div className="min-h-screen bg-base-bg dark:bg-slate-900 text-base-text dark:text-slate-100 font-sans w-full max-w-screen-xl mx-auto relative shadow-2xl transition-colors duration-200">
-      <header className="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-100 dark:border-slate-800 px-4 py-3 flex items-center justify-center transition-colors duration-200">
+      <header className="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-100 dark:border-slate-800 px-4 py-3 flex items-center justify-center gap-2.5 transition-colors duration-200" data-testid="topo-logo">
         <img
-          src="/logo-official.png"
-          alt="Control Frete"
-          className="h-10 w-auto max-w-[180px] object-contain dark:brightness-110"
+          src="/logo-symbol.png"
+          alt=""
+          className="h-8 w-auto object-contain dark:brightness-110"
         />
+        <span className="text-xl font-black tracking-tight text-blue-900 dark:text-white">
+          Control <span className="text-blue-600 dark:text-blue-400">Frete</span>
+        </span>
       </header>
 
       <main className="p-4 min-h-screen w-full">
