@@ -18,31 +18,47 @@ type AuthView = 'LOGIN' | 'REGISTER' | 'SUCCESS' | 'FORGOT_PASSWORD' | 'UPDATE_P
 
 // Defined OUTSIDE to prevent re-mounting on every render (Fixes focus loss issue)
 const InputField = ({
-  label, value, onChange, type = 'text', icon, isPass, onTogglePass, passVisible
+  label, value, onChange, type = 'text', icon, isPass, onTogglePass, passVisible, placeholder, autoComplete, inputMode, hint, hideLabel, testId
 }: any) => (
   <div className="space-y-1">
-    <label className="text-xs font-bold text-slate-500 uppercase tracking-wider ml-1">{label}</label>
-    <div className="relative group">
-      <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-brand transition-colors">
-        {icon}
-      </div>
+    <label className={hideLabel ? 'sr-only' : 'block text-xs font-extrabold text-slate-600 dark:text-slate-300 ml-0.5'}>{label}</label>
+    <div className="relative">
+      {icon && <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">{icon}</div>}
       <input
         type={isPass ? (passVisible ? 'text' : 'password') : type}
         value={value}
         onChange={e => onChange(e.target.value)}
-        className="w-full pl-10 pr-10 py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-brand/20 focus:border-brand outline-none transition-all dark:text-white font-medium"
+        placeholder={placeholder}
+        aria-label={label}
+        autoComplete={autoComplete}
+        inputMode={inputMode}
+        autoCapitalize={type === 'email' || isPass ? 'none' : undefined}
+        data-testid={testId}
+        className={`w-full ${icon ? 'pl-10' : 'pl-4'} ${isPass ? 'pr-11' : 'pr-4'} py-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 outline-none transition-all text-[15px] font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 placeholder:font-medium`}
       />
       {isPass && (
         <button
           type="button"
           onClick={onTogglePass}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+          aria-label={passVisible ? 'Esconder senha' : 'Mostrar senha'}
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
         >
           {passVisible ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>
       )}
     </div>
+    {hint && <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 ml-0.5">{hint}</p>}
   </div>
+);
+
+// Ícone do Google guardado no app (antes vinha da internet e sumia com conexão fraca).
+const GoogleIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+    <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+    <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+    <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+  </svg>
 );
 
 export const Auth: React.FC<AuthProps> = ({ onLogin, onBack, initialView = 'LOGIN' }) => {
@@ -251,8 +267,7 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onBack, initialView = 'LOGI
     if (!formData.name.trim()) { setError('Nome é obrigatório.'); return; }
     if (!validateCPF(formData.cpf)) { setError('CPF inválido.'); return; }
     if (!formData.email.includes('@')) { setError('E-mail inválido.'); return; }
-    if (formData.password.length < 6) { setError('Senha deve ter min. 6 caracteres.'); return; }
-    if (formData.password !== formData.confirmPassword) { setError('As senhas não coincidem.'); return; }
+    if (formData.password.length < 6) { setError('A senha precisa ter pelo menos 6 caracteres.'); return; }
 
     setLoading(true);
 
@@ -424,255 +439,176 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onBack, initialView = 'LOGI
     );
   }
 
+  const isLogin = view === 'LOGIN';
+  const linkBtn = 'text-sm font-extrabold text-blue-700 dark:text-blue-400 hover:underline';
+  const backBtn = (to: AuthView, label: string) => (
+    <button type="button" onClick={() => { setError(null); setView(to); }} className="flex items-center gap-1 -ml-1 text-sm font-extrabold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white mb-4">
+      <ChevronLeft size={16} /> {label}
+    </button>
+  );
+  const primaryCls = 'w-full py-3.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-black text-[15px] shadow-lg shadow-blue-700/25 transition-colors disabled:opacity-60 flex items-center justify-center';
+  const divider = (text: string) => (
+    <div className="flex items-center gap-3 text-xs font-bold text-slate-400">
+      <span className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />{text}<span className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
+    </div>
+  );
+  const googleBtn = (label: string) => (
+    <button
+      type="button"
+      onClick={handleGoogleLogin}
+      disabled={loading}
+      data-testid="entrar-google"
+      className="w-full py-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl flex items-center justify-center gap-3 shadow-sm hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-60"
+    >
+      <GoogleIcon />
+      <span className="text-[15px] font-extrabold text-slate-800 dark:text-white">{label}</span>
+    </button>
+  );
+  const errorBox = error && (
+    <div role="alert" className="mb-4 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 text-sm font-bold p-3 rounded-xl border border-red-100 dark:border-red-900/40 text-center">
+      {error}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="w-full max-w-md glass rounded-2xl overflow-hidden fintech-shadow animate-scaleUp">
+    <div className="min-h-screen bg-gradient-to-b from-blue-50 via-slate-50 to-slate-50 dark:from-slate-900 dark:via-slate-950 dark:to-slate-950 flex justify-center px-6 sm:items-center sm:py-10">
+      <div className="w-full max-w-sm flex flex-col min-h-screen sm:min-h-0 py-8 animate-fadeIn">
 
-        {/* Header */}
-        <div className="bg-brand p-8 text-center text-white relative overflow-hidden">
-          <div className="absolute -top-8 -right-8 w-32 h-32 bg-white/5 rounded-full blur-2xl"></div>
-          <img src="/logo-official.png" className="h-12 mx-auto mb-4 drop-shadow-md brightness-0 invert relative" alt="Logo" />
-          <h1 className="text-2xl font-bold tracking-tight uppercase relative">Control Frete</h1>
-          <p className="text-blue-100 text-xs font-bold uppercase tracking-widest mt-1 relative">
-            {view === 'LOGIN' ? 'Login Seguro' : 'Criar Nova Conta'}
-          </p>
-        </div>
-
-        <div className="p-8">
-          {error && (
-            <div className="mb-6 mx-auto bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 text-xs font-bold uppercase tracking-wide p-3 rounded-lg border border-red-100 dark:border-red-900/30 text-center animate-shake">
-              {error}
+        {isLogin ? (
+          <div className="flex flex-col items-center text-center mt-6 mb-7" data-testid="logo-login">
+            <img src="/logo-official.png" alt="Control Frete" className="w-32 h-32 object-contain drop-shadow-sm" />
+            <p className="mt-3 text-[15px] font-bold text-slate-600 dark:text-slate-300 leading-snug">
+              Seus fretes, gastos e lucro<br />organizados no celular.
+            </p>
+          </div>
+        ) : view === 'REGISTER' ? (
+          <div className="mt-2">
+            {backBtn('LOGIN', 'Entrar')}
+            <div className="flex items-center gap-3 mb-6">
+              <img src="/logo-official.png" alt="" className="w-16 h-16 object-contain shrink-0" />
+              <div>
+                <h1 className="text-2xl font-black text-slate-900 dark:text-white leading-tight">Criar conta grátis</h1>
+                <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Leva menos de 1 minuto.</p>
+              </div>
             </div>
-          )}
+          </div>
+        ) : (
+          <div className="mt-2 mb-6">
+            {view === 'FORGOT_PASSWORD' && backBtn('LOGIN', 'Entrar')}
+            <div className="flex justify-center">
+              <img src="/logo-official.png" alt="Control Frete" className="w-20 h-20 object-contain" />
+            </div>
+          </div>
+        )}
 
-          {view === 'LOGIN' ? (
-            <div className="space-y-5">
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                className="w-full py-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center justify-center gap-3 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors group"
-              >
-                <img src="https://www.google.com/favicon.ico" alt="Google" className="w-5 h-5" />
-                <span className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide group-hover:text-slate-900 dark:group-hover:text-white">
-                  Entrar com Google
-                </span>
+        {errorBox}
+
+        {isLogin ? (
+          <div className="space-y-4">
+            {googleBtn('Entrar com Google')}
+            {divider('ou com e-mail')}
+            <form onSubmit={handleLogin} className="space-y-3">
+              <InputField label="E-mail" hideLabel value={formData.email} onChange={(v: string) => handleChange('email', v)} type="email" placeholder="seu@email.com" autoComplete="email" inputMode="email" testId="campo-email" />
+              <InputField label="Senha" hideLabel value={formData.password} onChange={(v: string) => handleChange('password', v)} placeholder="Senha" autoComplete="current-password" isPass passVisible={showPassword} onTogglePass={() => setShowPassword(!showPassword)} testId="campo-senha" />
+              <div className="text-right -mt-1">
+                <button type="button" onClick={() => { setError(null); setView('FORGOT_PASSWORD'); }} className={linkBtn}>Esqueci a senha</button>
+              </div>
+              <button type="submit" disabled={loading} className={primaryCls}>
+                {loading ? <Loader2 className="animate-spin" size={20} /> : 'Entrar'}
               </button>
 
-              <div className="relative flex items-center justify-center">
-                <div className="border-t border-slate-200 dark:border-slate-700 w-full absolute"></div>
-                <span className="bg-white dark:bg-slate-900 px-3 text-[10px] text-slate-400 font-bold uppercase tracking-widest relative z-10">
-                  Ou continue com e-mail
-                </span>
-              </div>
-
-              <form onSubmit={handleLogin} className="space-y-5">
-                <InputField
-                  label="E-mail"
-                  value={formData.email}
-                  onChange={(v: string) => handleChange('email', v)}
-                  icon={<Mail size={18} />}
-                />
-                <InputField
-                  label="Senha"
-                  value={formData.password}
-                  onChange={(v: string) => handleChange('password', v)}
-                  type="password"
-                  icon={<Lock size={18} />}
-                  isPass
-                  passVisible={showPassword}
-                  onTogglePass={() => setShowPassword(!showPassword)}
-                />
-
-                <Button type="submit" fullWidth disabled={loading} className="py-4">
-                  {loading ? <Loader2 className="animate-spin mx-auto" size={20} /> : 'ENTRAR'}
-                </Button>
-
-                {import.meta.env.DEV && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onLogin({
-                        id: 'dev-mode-user',
-                        email: 'dev@localhost',
-                        name: 'Usuário de Teste (Dev)',
-                        cpf: '000.000.000-00',
-                        password: '',
-                        createdAt: new Date().toISOString(),
-                        isPremium: true,
-                        plano: 'pro',
-                        account_status: 'active'
-                      });
-                    }}
-                    className="w-full py-2.5 border border-dashed border-slate-300 dark:border-slate-600 text-slate-400 dark:text-slate-500 rounded-lg font-bold text-[10px] uppercase tracking-widest hover:border-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
-                  >
-                    ⚙ Entrar como Teste (Localhost)
-                  </button>
-                )}
-
-                <div className="flex flex-col items-center gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setView('FORGOT_PASSWORD')}
-                    className="text-slate-400 hover:text-brand text-[10px] font-bold uppercase tracking-wider transition-colors"
-                  >
-                    Esqueceu sua senha?
-                  </button>
-                  <div className="w-full border-t border-slate-100 dark:border-slate-800 my-1"></div>
-                  <button
-                    type="button"
-                    onClick={() => setView('REGISTER')}
-                    className="text-slate-500 hover:text-brand text-xs font-bold uppercase tracking-wider transition-colors"
-                  >
-                    Não tem conta? Cadastre-se
-                  </button>
-                </div>
-              </form>
-            </div>
-          ) : view === 'FORGOT_PASSWORD' ? (
-            <form onSubmit={handleResetPassword} className="space-y-4">
-              <button
-                type="button"
-                onClick={() => setView('LOGIN')}
-                className="flex items-center text-slate-400 hover:text-slate-600 text-[10px] font-bold uppercase tracking-widest mb-2 transition-colors"
-              >
-                <ChevronLeft size={14} className="mr-1" /> Voltar para Login
-              </button>
-
-              <div className="text-center mb-4">
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Recuperar Senha</h3>
-                <p className="text-slate-500 text-xs">Confirme seu E-mail e CPF cadastrados. Vamos enviar um link de redefinição de senha para o seu e-mail.</p>
-              </div>
-
-              <InputField
-                label="E-mail"
-                value={formData.email}
-                onChange={(v: string) => handleChange('email', v)}
-                icon={<Mail size={18} />}
-              />
-
-              <InputField
-                label="CPF"
-                value={formData.cpf}
-                onChange={(v: string) => handleChange('cpf', v)}
-                icon={<FileText size={18} />}
-              />
-
-              <Button type="submit" fullWidth disabled={loading} className="py-4 mt-2">
-                {loading ? <Loader2 className="animate-spin mx-auto" size={20} /> : 'ENVIAR LINK DE REDEFINIÇÃO'}
-              </Button>
-            </form>
-          ) : view === 'UPDATE_PASSWORD' ? (
-            <form onSubmit={handleUpdatePassword} className="space-y-5">
-              <div className="text-center mb-6">
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Nova Senha</h3>
-                <p className="text-slate-500 text-xs">Crie uma nova senha de acesso para sua conta.</p>
-              </div>
-
-              <InputField
-                label="Nova Senha"
-                value={formData.password}
-                onChange={(v: string) => handleChange('password', v)}
-                type="password"
-                icon={<Lock size={18} />}
-                isPass
-                passVisible={showPassword}
-                onTogglePass={() => setShowPassword(!showPassword)}
-              />
-              <InputField
-                label="Confirmar Nova Senha"
-                value={formData.confirmPassword}
-                onChange={(v: string) => handleChange('confirmPassword', v)}
-                type="password"
-                icon={<Lock size={18} />}
-                isPass
-                passVisible={showConfirmPassword}
-                onTogglePass={() => setShowConfirmPassword(!showConfirmPassword)}
-              />
-
-              <Button type="submit" fullWidth disabled={loading} className="py-4">
-                {loading ? <Loader2 className="animate-spin mx-auto" size={20} /> : 'SALVAR NOVA SENHA'}
-              </Button>
-            </form>
-          ) : view === 'CONFIRM_EMAIL' ? (
-            <div className="text-center py-6 animate-fadeIn">
-              <div className="bg-brand/10 text-brand p-4 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-6">
-                <Mail size={40} />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2 uppercase tracking-tight">Verifique seu E-mail</h3>
-              <p className="text-slate-600 dark:text-slate-400 text-sm mb-8 leading-relaxed">
-                Enviamos um link de confirmação para <span className="font-bold text-slate-800 dark:text-white">{formData.email}</span>.
-                Por favor, acesse seu e-mail para ativar sua conta.
-              </p>
-
-              <div className="space-y-3">
-                <Button fullWidth onClick={handleResendConfirmation} disabled={resendLoading} variant="outline">
-                  {resendLoading ? <Loader2 className="animate-spin mx-auto" size={18} /> : 'REENVIAR LINK'}
-                </Button>
+              {import.meta.env.DEV && (
                 <button
-                  onClick={() => setView('LOGIN')}
-                  className="w-full py-3 text-slate-400 hover:text-brand text-[10px] font-bold uppercase tracking-widest transition-colors"
+                  type="button"
+                  onClick={() => {
+                    onLogin({
+                      id: 'dev-mode-user',
+                      email: 'dev@localhost',
+                      name: 'Usuário de Teste (Dev)',
+                      cpf: '000.000.000-00',
+                      password: '',
+                      createdAt: new Date().toISOString(),
+                      isPremium: true,
+                      plano: 'pro',
+                      account_status: 'active'
+                    });
+                  }}
+                  className="w-full py-2.5 border border-dashed border-slate-300 dark:border-slate-600 text-slate-400 dark:text-slate-500 rounded-lg font-bold text-[10px] uppercase tracking-widest"
                 >
-                  Voltar para Login
+                  ⚙ Entrar como Teste (Localhost)
                 </button>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleRegister} className="space-y-4">
-              <button
-                type="button"
-                onClick={() => setView('LOGIN')}
-                className="flex items-center text-slate-400 hover:text-slate-600 text-[10px] font-bold uppercase tracking-widest mb-4 transition-colors"
-              >
-                <ChevronLeft size={14} className="mr-1" /> Voltar para Login
-              </button>
-
-              <div className="grid grid-cols-1 gap-4">
-                <InputField
-                  label="Nome Completo"
-                  value={formData.name}
-                  onChange={(v: string) => handleChange('name', v)}
-                  icon={<UserIcon size={18} />}
-                />
-                <InputField
-                  label="CPF"
-                  value={formData.cpf}
-                  onChange={(v: string) => handleChange('cpf', v)}
-                  icon={<FileText size={18} />}
-                />
-                <InputField
-                  label="E-mail"
-                  value={formData.email}
-                  onChange={(v: string) => handleChange('email', v)}
-                  icon={<Mail size={18} />}
-                />
-                <InputField
-                  label="Senha"
-                  value={formData.password}
-                  onChange={(v: string) => handleChange('password', v)}
-                  type="password"
-                  icon={<Lock size={18} />}
-                  isPass
-                  passVisible={showPassword}
-                  onTogglePass={() => setShowPassword(!showPassword)}
-                />
-                <InputField
-                  label="Confirmar Senha"
-                  value={formData.confirmPassword}
-                  onChange={(v: string) => handleChange('confirmPassword', v)}
-                  type="password"
-                  icon={<Lock size={18} />}
-                  isPass
-                  passVisible={showConfirmPassword}
-                  onTogglePass={() => setShowConfirmPassword(!showConfirmPassword)}
-                />
-              </div>
-
-              <Button type="submit" fullWidth disabled={loading} className="py-4 mt-2">
-                {loading ? <Loader2 className="animate-spin mx-auto" size={20} /> : 'CRIAR CONTA GRÁTIS'}
-              </Button>
+              )}
             </form>
-          )}
-        </div>
+            {divider('primeira vez aqui?')}
+            <button
+              type="button"
+              onClick={() => { setError(null); setView('REGISTER'); }}
+              data-testid="criar-conta"
+              className="w-full py-3.5 rounded-xl border-2 border-blue-700 dark:border-blue-400 bg-white dark:bg-transparent text-blue-700 dark:text-blue-300 font-black text-[15px]"
+            >
+              Criar conta grátis
+            </button>
+          </div>
+        ) : view === 'FORGOT_PASSWORD' ? (
+          <form onSubmit={handleResetPassword} className="space-y-4">
+            <div>
+              <h1 className="text-2xl font-black text-slate-900 dark:text-white">Recuperar a senha</h1>
+              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 mt-1">Confirme o e-mail e o CPF da sua conta. Vamos mandar um link para você criar uma senha nova.</p>
+            </div>
+            <InputField label="E-mail" value={formData.email} onChange={(v: string) => handleChange('email', v)} type="email" placeholder="seu@email.com" autoComplete="email" inputMode="email" />
+            <InputField label="CPF" value={formData.cpf} onChange={(v: string) => handleChange('cpf', v)} placeholder="000.000.000-00" inputMode="numeric" />
+            <button type="submit" disabled={loading} className={primaryCls}>
+              {loading ? <Loader2 className="animate-spin" size={20} /> : 'Enviar link'}
+            </button>
+          </form>
+        ) : view === 'UPDATE_PASSWORD' ? (
+          <form onSubmit={handleUpdatePassword} className="space-y-4">
+            <div>
+              <h1 className="text-2xl font-black text-slate-900 dark:text-white">Nova senha</h1>
+              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 mt-1">Crie uma senha nova para entrar na sua conta.</p>
+            </div>
+            <InputField label="Nova senha" value={formData.password} onChange={(v: string) => handleChange('password', v)} placeholder="Mínimo 6 caracteres" autoComplete="new-password" isPass passVisible={showPassword} onTogglePass={() => setShowPassword(!showPassword)} />
+            <InputField label="Repita a nova senha" value={formData.confirmPassword} onChange={(v: string) => handleChange('confirmPassword', v)} autoComplete="new-password" isPass passVisible={showConfirmPassword} onTogglePass={() => setShowConfirmPassword(!showConfirmPassword)} />
+            <button type="submit" disabled={loading} className={primaryCls}>
+              {loading ? <Loader2 className="animate-spin" size={20} /> : 'Salvar nova senha'}
+            </button>
+          </form>
+        ) : view === 'CONFIRM_EMAIL' ? (
+          <div className="text-center animate-fadeIn">
+            <div className="bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 rounded-full w-20 h-20 flex items-center justify-center mx-auto mb-5">
+              <Mail size={38} />
+            </div>
+            <h1 className="text-2xl font-black text-slate-900 dark:text-white mb-2">Confirme seu e-mail</h1>
+            <p className="text-slate-600 dark:text-slate-400 text-sm mb-7 leading-relaxed">
+              Mandamos um link para <span className="font-bold text-slate-800 dark:text-white">{formData.email}</span>.
+              Abra o seu e-mail e toque no link para ativar a conta.
+            </p>
+            <div className="space-y-3">
+              <button onClick={handleResendConfirmation} disabled={resendLoading} className="w-full py-3.5 rounded-xl border-2 border-blue-700 text-blue-700 dark:border-blue-400 dark:text-blue-300 font-black text-[15px] flex items-center justify-center disabled:opacity-60">
+                {resendLoading ? <Loader2 className="animate-spin" size={18} /> : 'Reenviar link'}
+              </button>
+              <button onClick={() => { setError(null); setView('LOGIN'); }} className={linkBtn}>Voltar para entrar</button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleRegister} className="space-y-4">
+            {googleBtn('Criar com Google')}
+            {divider('ou preencha')}
+            <InputField label="Nome" value={formData.name} onChange={(v: string) => handleChange('name', v)} placeholder="Seu nome completo" autoComplete="name" testId="campo-nome" />
+            <InputField label="CPF" value={formData.cpf} onChange={(v: string) => handleChange('cpf', v)} placeholder="000.000.000-00" inputMode="numeric" hint="Usado no recibo e para recuperar a senha." testId="campo-cpf" />
+            <InputField label="E-mail" value={formData.email} onChange={(v: string) => handleChange('email', v)} type="email" placeholder="seu@email.com" autoComplete="email" inputMode="email" testId="campo-email" />
+            <InputField label="Senha" value={formData.password} onChange={(v: string) => handleChange('password', v)} placeholder="Mínimo 6 caracteres" autoComplete="new-password" isPass passVisible={showPassword} onTogglePass={() => setShowPassword(!showPassword)} testId="campo-senha" />
+            <button type="submit" disabled={loading} className={primaryCls}>
+              {loading ? <Loader2 className="animate-spin" size={20} /> : 'Criar conta grátis'}
+            </button>
+          </form>
+        )}
+
+        <p className="mt-auto pt-8 text-center text-xs font-semibold text-slate-400 dark:text-slate-500">
+          {view === 'REGISTER'
+            ? <>Ao criar a conta você aceita a <a href="/privacy" target="_blank" rel="noopener" className="underline">Política de Privacidade</a>.</>
+            : <>🔒 Seus dados ficam protegidos · Kiel Tech Studio</>}
+        </p>
       </div>
     </div>
   );
