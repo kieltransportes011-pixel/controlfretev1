@@ -1,5 +1,5 @@
 -- PRO Entregas: gestor de rotas ("Minha rota de hoje").
--- NÃO APLICADA. Aguardando o OK do Kiel para o lançamento planejado.
+-- APLICADA em 03/12/2026 pelo Kiel no SQL Editor do Supabase (conferido em seguida).
 --
 -- O que faz:
 --   1. profiles.rotas_until: até quando a pessoa tem o gestor de rotas.
