@@ -8,6 +8,7 @@ import { PricingCard } from './PricingCard';
 import { useToast } from '../contexts/ToastContext';
 import { getPlanPrices } from '../utils/blackFriday';
 import { CHECKOUT_STARTED_KEY } from '../utils/checkoutRecovery';
+import { ROUTES_ANNUAL_PRICE, ROUTES_MONTHLY_PRICE, formatBRL, hasRoutesPlan, routesFeatureEnabled, upgradePrice } from '../utils/routesPlan';
 
 interface PaywallProps {
   user: User;
@@ -30,6 +31,12 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel }) => {
   const [loading, setLoading] = useState(false);
 
   const prices = getPlanPrices();
+
+  // PRO Entregas (gestor de rotas). Escondido até o lançamento (VITE_ROTAS=on); admin já vê.
+  const showRoutes = routesFeatureEnabled(user.role);
+  const alreadyRoutes = hasRoutesPlan(user);
+  const isPaidPro = !!user.isPremium && (!user.premiumUntil || new Date(user.premiumUntil).getTime() > Date.now());
+  const upgrade = isPaidPro && !alreadyRoutes ? upgradePrice(user.premiumUntil) : null;
 
   const handleCheckout = async (planType: string = 'annual_promo') => {
     setLoading(true);
@@ -142,6 +149,64 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel }) => {
               onSelect={() => handleCheckout('annual_promo')}
             />
           </div>
+
+          {showRoutes && (
+            <div data-testid="planos-entregas" className="max-w-2xl mx-auto mt-8">
+              <div className="text-center mb-4">
+                <p className="text-[10px] font-black uppercase tracking-widest text-brand">Novo</p>
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">PRO Entregas</h2>
+                <p className="text-sm text-slate-500">Para quem faz entregas porta a porta: tudo do PRO e mais a "Minha rota de hoje" com até 75 paradas e ordenação automática.</p>
+              </div>
+              {alreadyRoutes ? (
+                <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-900/20 dark:border-emerald-800 text-center text-sm font-bold text-emerald-700 dark:text-emerald-300" data-testid="ja-tem-entregas">
+                  Você já tem o PRO Entregas{user.rotasUntil ? ` até ${new Date(user.rotasUntil).toLocaleDateString('pt-BR')}` : ''}.
+                </div>
+              ) : upgrade ? (
+                <div className="p-5 rounded-2xl border-2 border-brand bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4" data-testid="upgrade-entregas">
+                  <div>
+                    <p className="text-sm font-black text-slate-800 dark:text-white">Você já é PRO: faça o upgrade</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                      Paga só a diferença pelos {upgrade.months} {upgrade.months === 1 ? 'mês' : 'meses'} que faltam do seu PRO
+                      {user.premiumUntil ? ` (até ${new Date(user.premiumUntil).toLocaleDateString('pt-BR')})` : ''}.
+                    </p>
+                  </div>
+                  <button disabled={loading} onClick={() => handleCheckout('entregas_upgrade')} className="shrink-0 px-5 py-3 rounded-xl bg-brand text-white text-xs font-black uppercase tracking-widest disabled:opacity-60">
+                    Fazer upgrade · {formatBRL(upgrade.price)}
+                  </button>
+                </div>
+              ) : (
+                <div className="grid md:grid-cols-2 gap-6 items-center">
+                  <PricingCard
+                    title="Entregas Mensal"
+                    price={formatBRL(ROUTES_MONTHLY_PRICE)}
+                    period="mês"
+                    description="PRO completo + gestor de rotas."
+                    features={[
+                      "Tudo do PRO",
+                      "Até 75 paradas por rota",
+                      "Ordena a rota sozinho",
+                      "Fecha o dia como frete"
+                    ]}
+                    onSelect={() => handleCheckout('entregas_monthly')}
+                  />
+                  <PricingCard
+                    title="Entregas Anual"
+                    price={formatBRL(ROUTES_ANNUAL_PRICE)}
+                    period="ano"
+                    description={`Sai por ${formatBRL(ROUTES_ANNUAL_PRICE / 12)}/mês.`}
+                    features={[
+                      "Tudo do Entregas Mensal",
+                      "Economize R$ 38,90 no ano",
+                      "Prioridade no Suporte"
+                    ]}
+                    highlight={true}
+                    tag="PARA ENTREGADORES"
+                    onSelect={() => handleCheckout('entregas_annual')}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {SUBSCRIPTION_ENABLED && (
             <div data-testid="assinatura-automatica" className="max-w-2xl mx-auto mt-6 p-4 rounded-2xl border border-blue-200 bg-blue-50 dark:bg-blue-900/20 dark:border-blue-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

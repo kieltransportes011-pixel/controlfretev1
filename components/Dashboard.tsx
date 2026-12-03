@@ -44,6 +44,7 @@ import { ProRenewalCard } from './ProRenewalCard';
 import { getRenewalState } from '../utils/proRenewal';
 import { PushOptInCard } from './PushOptInCard';
 import { CheckoutRecoveryCard } from './CheckoutRecoveryCard';
+import { RouteEntryCard } from './RouteEntryCard';
 import type { PushPermission } from '../hooks/usePushNotifications';
 
 interface DashboardProps {
@@ -74,12 +75,13 @@ interface DashboardProps {
   onViewPartners: () => void;
   onViewHistory: () => void;
   onOpenAdmin: () => void;
+  onOpenRoute?: () => void;
   onAddExtraIncome: (ei: Omit<ExtraIncome, 'id' | 'user_id' | 'created_at'>) => Promise<void>;
   onDeleteExtraIncome: (id: string) => Promise<void>;
   loading?: boolean;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, accountsPayable, extraIncomes, settings, vehicles, maintenanceLogs, maintenancePlans, onAddFreight, onAddExpense, onAddFuel, pushPermission = 'unsupported', onActivatePush, onViewSchedule, onOpenCalculator, onViewGoals, onUpgrade, onViewAgenda, onRequestUpgrade, onViewClients, onViewFleet, onViewMaintenance, onViewFinancial, onViewPartners, onViewHistory, onOpenAdmin, onAddExtraIncome, onDeleteExtraIncome, loading }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, accountsPayable, extraIncomes, settings, vehicles, maintenanceLogs, maintenancePlans, onAddFreight, onAddExpense, onAddFuel, pushPermission = 'unsupported', onActivatePush, onViewSchedule, onOpenCalculator, onViewGoals, onUpgrade, onViewAgenda, onRequestUpgrade, onViewClients, onViewFleet, onViewMaintenance, onViewFinancial, onViewPartners, onViewHistory, onOpenAdmin, onOpenRoute, onAddExtraIncome, onDeleteExtraIncome, loading }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showBillAlert, setShowBillAlert] = useState(true);
   const [showExtraIncomeModal, setShowExtraIncomeModal] = useState(false);
@@ -401,6 +403,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
       {loading ? <CardSkeleton /> : (
         <ProfitHero s={profit} goal={settings.monthlyGoal} onViewGoals={onViewGoals} onOpenClosure={onViewHistory} />
       )}
+
+      {/* Entregas porta a porta (PRO Entregas) */}
+      {!loading && onOpenRoute && <RouteEntryCard userId={user.id} onOpen={onOpenRoute} />}
 
       {/* Avisos: só o mais urgente aparece; os outros ficam em "mais avisos" */}
       {!loading && freights.length > 0 && alerts}
