@@ -52,6 +52,8 @@ import { BankAccounts } from './components/Financial/BankAccounts';
 import { UpdateModal } from './components/UpdateModal';
 import { WhatsNewModal, WHATS_NEW_VERSION } from './components/WhatsNewModal';
 import { AppTour, shouldAutoOpenTour } from './components/AppTour';
+import { DeliveryRoute, CloseDayFreight } from './components/DeliveryRoute';
+import { hasRoutesPlan as userHasRoutesPlan, routesFeatureEnabled } from './utils/routesPlan';
 
 
 const SAFE_DEFAULT_SETTINGS: AppSettings = {
@@ -148,7 +150,8 @@ export default function App() {
       FINANCIAL: '/financial',
       NOTICES: '/notices',
       ADMIN: '/admin',
-      PARTNERS: '/partners'
+      PARTNERS: '/partners',
+      DELIVERY_ROUTE: '/rota'
     };
     return map[v] || '/';
   };
@@ -175,7 +178,8 @@ export default function App() {
       '/financial': 'FINANCIAL',
       '/notices': 'NOTICES',
       '/admin': 'ADMIN',
-      '/partners': 'PARTNERS'
+      '/partners': 'PARTNERS',
+      '/rota': 'DELIVERY_ROUTE'
     };
     return map[path] || 'DASHBOARD';
   };
@@ -345,6 +349,7 @@ export default function App() {
         plano: data.plano || 'free',
         status_assinatura: data.status_assinatura || 'ativa',
         premiumUntil: data.premium_until,
+        rotasUntil: data.rotas_until ?? null,
         lastPaymentId: data.last_payment_id,
         trialStart: data.trial_start,
         trialEnd: data.trial_end,
@@ -656,6 +661,57 @@ export default function App() {
       StatusBar.setBackgroundColor({ color: isDark ? '#0f172a' : '#ffffff' }).catch(() => {});
     }
   }, [settings.theme]);
+
+  // "Minha rota de hoje": o fechamento do dia vira um frete comum.
+  const routesEnabled = routesFeatureEnabled(currentUser?.role);
+  const hasRoutes = userHasRoutesPlan(currentUser);
+  const handleCloseRouteDay = async (f: CloseDayFreight): Promise<boolean> => {
+    if (!currentUser) return false;
+    if (!isActive && countFreightsThisMonth(freights) >= FREE_MONTHLY_FREIGHTS) {
+      handleOpenUpgrade('LIMIT');
+      return false;
+    }
+    const total = Math.round(f.totalValue * 100) / 100;
+    const base = settings.customPercentages || [
+      { id: 'company', label: 'Empresa', percent: settings.defaultCompanyPercent },
+      { id: 'driver', label: 'Motorista', percent: settings.defaultDriverPercent },
+      { id: 'reserve', label: 'Reserva', percent: settings.defaultReservePercent },
+    ];
+    const distribution = base.map(p => ({ ...p, value: Math.round(total * (Number(p.percent) || 0)) / 100 }));
+    const part = (id: string) => distribution.find(d => d.id === id);
+    try {
+      const result = await offlineQueue.insertOrQueue('freights', {
+        id: newId(),
+        user_id: currentUser.id,
+        date: f.date,
+        client: f.client,
+        total_value: total,
+        company_value: part('company')?.value || 0,
+        driver_value: part('driver')?.value || 0,
+        reserve_value: part('reserve')?.value || 0,
+        status: f.received ? 'PAID' : 'PENDING',
+        received_value: f.received ? total : 0,
+        pending_value: f.received ? 0 : total,
+        due_date: f.received ? null : f.dueDate,
+        origin: null,
+        destination: null,
+        distance_km: f.distance_km ?? null,
+        description: f.description,
+        payment_method: null,
+        client_doc: null,
+        bank_account_id: null,
+        vehicle_id: null,
+        distribution,
+      }, `Rota ${f.client} ${formatCurrency(total)}`);
+      if (result === 'queued') toastSuccess('Sem internet: o dia ficou salvo no celular e será enviado quando o sinal voltar.');
+      else toastSuccess('Dia fechado e salvo como frete.');
+      fetchData();
+      return true;
+    } catch (err: any) {
+      toastError('Erro ao salvar: ' + (err?.message || 'tente novamente'));
+      return false;
+    }
+  };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -1038,6 +1094,7 @@ Obs: ${of.description || 'Sem observações'}`;
                 onViewPartners={() => setView('PARTNERS')}
                 onViewHistory={() => setView('HISTORY')}
                 onOpenAdmin={() => setView('ADMIN')}
+                onOpenRoute={routesEnabled ? () => setView('DELIVERY_ROUTE') : undefined}
                 onAddExtraIncome={async (ei) => {
                   if (!currentUser) return;
                   const { error } = await supabase.from('entradas_extras').insert([{
@@ -1739,6 +1796,20 @@ Obs: ${of.description || 'Sem observações'}`;
           )}
 
 
+
+          {view === 'DELIVERY_ROUTE' && currentUser && routesEnabled && (
+            <motion.div key="delivery-route" variants={viewVariants} initial="initial" animate="animate" exit="exit">
+              <DeliveryRoute
+                user={currentUser}
+                hasRoutesPlan={hasRoutes}
+                expenses={expenses}
+                settings={settings}
+                onBack={() => setView('DASHBOARD')}
+                onUpgrade={() => setView('PAYMENT')}
+                onCloseDay={handleCloseRouteDay}
+              />
+            </motion.div>
+          )}
 
           {view === 'FINANCIAL' && currentUser && (
             <motion.div key="financial" variants={viewVariants} initial="initial" animate="animate" exit="exit">

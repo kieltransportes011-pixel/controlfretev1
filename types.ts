@@ -108,6 +108,7 @@ export interface User {
   profile_photo_url?: string;
   profile_photo_changes_used?: number;
   premiumUntil?: string; // ISO Date string
+  rotasUntil?: string | null; // PRO Entregas (gestor de rotas) vale até esta data
   lastPaymentId?: string;
   trialStart?: string; // ISO Date string
   trialEnd?: string; // ISO Date string
@@ -179,7 +180,7 @@ export interface Client {
   created_at: string;
 }
 
-export type ViewState = 'DASHBOARD' | 'ADD_FREIGHT' | 'ADD_EXPENSE' | 'HISTORY' | 'RECEIVABLES' | 'SETTINGS' | 'CALCULATOR' | 'AGENDA' | 'GOALS' | 'PAYMENT' | 'ADMIN' | 'SUPPORT' | 'NOTICES' | 'FREIGHT_INTEGRATION' | 'CLIENTS' | 'FLEET' | 'VEHICLE_DETAILS' | 'MAINTENANCE' | 'FINANCIAL' | 'PARTNERS' | 'DRIVERS';
+export type ViewState = 'DASHBOARD' | 'ADD_FREIGHT' | 'ADD_EXPENSE' | 'HISTORY' | 'RECEIVABLES' | 'SETTINGS' | 'CALCULATOR' | 'AGENDA' | 'GOALS' | 'PAYMENT' | 'ADMIN' | 'SUPPORT' | 'NOTICES' | 'FREIGHT_INTEGRATION' | 'CLIENTS' | 'FLEET' | 'VEHICLE_DETAILS' | 'MAINTENANCE' | 'FINANCIAL' | 'PARTNERS' | 'DRIVERS' | 'DELIVERY_ROUTE';
 
 export interface BankAccount {
   id: string;

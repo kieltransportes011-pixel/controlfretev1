@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { MercadoPagoConfig, Payment } from 'npm:mercadopago';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { getPaidPlan, getPremiumUntil, subscriptionProfileUpdate } from '../_shared/pricing.ts';
+import { getPaidPlan, getPaidTier, getApprovedProfileUpdate, subscriptionProfileUpdate } from '../_shared/pricing.ts';
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -76,6 +76,21 @@ serve(async (req) => {
                     dedicatedKey
                 );
 
+                // 0. Como o perfil estava ANTES deste pagamento. O gatilho do banco
+                // (handle_payment_approved) muda o premium_until assim que o pagamento
+                // entra no histórico; o PRO Entregas precisa da data anterior.
+                // Só para pagamentos do PRO Entregas: o PRO comum segue igual a antes.
+                const paidTier = getPaidTier(paymentData);
+                let previousProfile: { premium_until?: string | null; rotas_until?: string | null } | null = null;
+                if (paidTier !== 'pro') {
+                    const { data: prev } = await supabase
+                        .from('profiles')
+                        .select('premium_until, rotas_until')
+                        .eq('id', userId)
+                        .maybeSingle();
+                    previousProfile = prev ?? null;
+                }
+
                 // 1. Idempotency Check & History Log
                 // Check if this payment is already recorded as approved in HISTORY
                 const { data: existingPayment } = await supabase
@@ -109,8 +124,10 @@ serve(async (req) => {
                 // 3. Update PRO Profile
                 if (paymentStatus === 'approved') {
                     // Mensal = 1 mês, anual = 1 ano (antes, qualquer pagamento dava 1 ano).
+                    // PRO Entregas: também grava rotas_until (até quando vale o gestor de rotas).
                     const paidPlan = getPaidPlan(paymentData);
-                    const premiumUntil = getPremiumUntil(paymentData);
+                    const approvedUpdate = getApprovedProfileUpdate(paymentData, previousProfile);
+                    const premiumUntil = new Date(approvedUpdate.premium_until);
 
                     const { data: updatedProfile, error: updateError } = await supabase
                         .from('profiles')
@@ -119,6 +136,7 @@ serve(async (req) => {
                             plano: 'pro',
                             status_assinatura: 'ativa',
                             premium_until: premiumUntil.toISOString(),
+                            ...(approvedUpdate.rotas_until ? { rotas_until: approvedUpdate.rotas_until } : {}),
                             last_payment_id: paymentId.toString()
                         })
                         .eq('id', userId)
@@ -136,6 +154,7 @@ serve(async (req) => {
                             plano: 'pro',
                             status_assinatura: 'ativa',
                             premium_until: premiumUntil.toISOString(),
+                            ...(approvedUpdate.rotas_until ? { rotas_until: approvedUpdate.rotas_until } : {}),
                             last_payment_id: paymentId.toString(),
                             created_at: new Date().toISOString()
                         });
@@ -157,7 +176,9 @@ serve(async (req) => {
                             body: JSON.stringify({
                                 user_id: userId,
                                 title: 'Pagamento confirmado!',
-                                body: 'Sua assinatura PRO foi ativada. Aproveite todos os recursos.',
+                                body: paidTier === 'pro'
+                                    ? 'Sua assinatura PRO foi ativada. Aproveite todos os recursos.'
+                                    : 'Seu PRO Entregas foi ativado. A "Minha rota de hoje" já pode ordenar suas paradas.',
                             }),
                         });
                     } catch (pushError) {

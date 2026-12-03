@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { MercadoPagoConfig, Preference } from 'npm:mercadopago';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { getCheckoutItem } from '../_shared/pricing.ts';
+import { getCheckoutItem, getUpgradeItem, isRoutesPlan } from '../_shared/pricing.ts';
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -77,7 +77,37 @@ serve(async (req) => {
         // Esse valor precisa bater com o que é exibido no Paywall/LandingPage
         // (utils/blackFriday.ts) — foi daqui que saiu o bug de uma venda ter
         // cobrado R$ 19,99 em vez do valor anunciado.
-        const item = getCheckoutItem(planType);
+        let item: ReturnType<typeof getCheckoutItem>;
+        let metadata: Record<string, unknown>;
+
+        if (planType === 'entregas_upgrade') {
+            // Upgrade do PRO para o PRO Entregas: o preço depende de quantos meses faltam do PRO.
+            // O servidor lê o perfil (não confia no valor vindo do app).
+            const { data: profile, error: profileError } = await supabase
+                .from('profiles')
+                .select('plano, is_premium, status_assinatura, premium_until, rotas_until')
+                .eq('id', user.id)
+                .single();
+            if (profileError || !profile) throw new Error('Perfil não encontrado.');
+            const proActive = (profile.is_premium || profile.plano === 'pro')
+                && (!profile.premium_until || new Date(profile.premium_until).getTime() > Date.now());
+            if (!proActive) throw new Error('O upgrade é para quem já é PRO. Escolha o PRO Entregas mensal ou anual.');
+            if (profile.rotas_until && profile.premium_until
+                && new Date(profile.rotas_until).getTime() >= new Date(profile.premium_until).getTime()) {
+                throw new Error('Você já tem o PRO Entregas.');
+            }
+            const upgrade = getUpgradeItem(profile.premium_until);
+            if (!upgrade) throw new Error('Seu PRO venceu. Escolha o PRO Entregas mensal ou anual.');
+            item = upgrade.item;
+            metadata = { user_id: user.id, plan: 'upgrade', tier: 'entregas_upgrade', upgrade_until: upgrade.until.toISOString(), upgrade_months: upgrade.months };
+        } else {
+            item = getCheckoutItem(planType);
+            metadata = {
+                user_id: user.id,
+                plan: item.id === 'pro_monthly' || item.id === 'entregas_monthly' ? 'monthly' : 'annual',
+                tier: isRoutesPlan(planType) ? 'entregas' : 'pro',
+            };
+        }
 
         const body = {
             items: [item],
@@ -90,10 +120,7 @@ serve(async (req) => {
             },
             auto_return: 'approved',
             external_reference: user.id,
-            metadata: {
-                user_id: user.id,
-                plan: item.id === 'pro_monthly' ? 'monthly' : 'annual'
-            },
+            metadata,
             notification_url: notification_url
         };
 
