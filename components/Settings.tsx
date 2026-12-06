@@ -2,8 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { AppSettings, User, ViewState, PercentageCategory, Freight } from '../types';
 import {
   Info, FileText, Moon, Sun, Crown, CheckCircle, Shield, Camera, Loader2, MessageCircle, Megaphone, Users,
-  AlertTriangle, Share, Copy, Handshake, ChevronRight, ChevronLeft, PieChart, Compass, Trash2, Plus, Minus, Eye, Lock, X, LogOut,
+  AlertTriangle, Share, Copy, Handshake, ChevronRight, ChevronLeft, PieChart, Compass, Trash2, Plus, Minus, Eye, Lock, X, LogOut, Ticket,
 } from 'lucide-react';
+import { CouponRedeem } from './CouponRedeem';
 import { supabase } from '../supabase';
 import { getPlanPrices } from '../utils/blackFriday';
 import { maskPhone } from '../utils';
@@ -27,7 +28,7 @@ interface SettingsProps {
   onLogout?: () => void;
 }
 
-type Page = 'MENU' | 'SPLIT' | 'RECEIPT' | 'REFERRAL' | 'SECURITY';
+type Page = 'MENU' | 'SPLIT' | 'RECEIPT' | 'REFERRAL' | 'SECURITY' | 'COUPON';
 
 const defaultParts = (s: AppSettings): PercentageCategory[] => s.customPercentages || [
   { id: 'company', label: 'Empresa', percent: s.defaultCompanyPercent },
@@ -418,6 +419,18 @@ export const Settings: React.FC<SettingsProps> = ({ settings, user, onSave, onNa
     );
   }
 
+  if (page === 'COUPON') {
+    return (
+      <div className="pb-24 space-y-4">
+        {subHeader('Tenho um cupom')}
+        <CouponRedeem
+          onRedeemed={() => { onUpdateUser?.(user); }}
+          onDone={() => onNavigate('DASHBOARD')}
+        />
+      </div>
+    );
+  }
+
   if (page === 'SECURITY') {
     return (
       <div className="pb-24 space-y-4">
@@ -511,6 +524,7 @@ export const Settings: React.FC<SettingsProps> = ({ settings, user, onSave, onNa
       </Group>
 
       <Group title="Ajuda e benefícios">
+        {!user.isPremium && <Row icon={<Ticket className="w-4 h-4 text-amber-600" />} iconBg="bg-amber-50 dark:bg-amber-900/30" title="Tenho um cupom" sub="Ganhe 30 dias de PRO" onClick={() => setPage('COUPON')} testId="menu-cupom" />}
         {referralLink && <Row icon={<Users className="w-4 h-4 text-amber-600" />} iconBg="bg-amber-50 dark:bg-amber-900/30" title="Indique e ganhe" sub="+5 dias de PRO por indicação" onClick={() => setPage('REFERRAL')} testId="menu-indique" />}
         <Row icon={<Handshake className="w-4 h-4 text-pink-600" />} iconBg="bg-pink-50 dark:bg-pink-900/30" title="Parceiros" sub="Descontos para quem trabalha com transporte" onClick={() => onNavigate('PARTNERS')} />
         <Row icon={<MessageCircle className="w-4 h-4 text-sky-600" />} iconBg="bg-sky-50 dark:bg-sky-900/30" title="Suporte" sub="Abrir um chamado" onClick={() => onNavigate('SUPPORT')} />

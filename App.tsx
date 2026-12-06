@@ -54,6 +54,8 @@ import { WhatsNewModal, WHATS_NEW_VERSION } from './components/WhatsNewModal';
 import { AppTour, shouldAutoOpenTour } from './components/AppTour';
 import { DeliveryRoute, CloseDayFreight } from './components/DeliveryRoute';
 import { hasRoutesPlan as userHasRoutesPlan, routesFeatureEnabled } from './utils/routesPlan';
+import { redeemProCoupon } from './components/CouponRedeem';
+import { PENDING_COUPON_KEY, couponErrorMessage, formatDateBR, isValidCouponCode, normalizeCouponCode } from './utils/proCoupons';
 
 
 const SAFE_DEFAULT_SETTINGS: AppSettings = {
@@ -248,8 +250,44 @@ export default function App() {
     tourCheckedFor.current = currentUser.id;
     if (shouldAutoOpenTour(currentUser.createdAt)) setShowTour(true);
   }, [currentUser]);
-  const [initialAuthView, setInitialAuthView] = useState<'LOGIN' | 'UPDATE_PASSWORD'>('LOGIN');
+  const [initialAuthView, setInitialAuthView] = useState<'LOGIN' | 'UPDATE_PASSWORD' | 'REGISTER'>('LOGIN');
   const [isEmailConfirmed, setIsEmailConfirmed] = useState(true);
+
+  // Cupom de 30 dias PRO vindo do link do grupo (?cupom=CODIGO): guarda o código
+  // e abre direto o cadastro. O cupom é usado assim que a pessoa entra na conta.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get('cupom');
+    if (!code) return;
+    if (isValidCouponCode(code)) {
+      try { localStorage.setItem(PENDING_COUPON_KEY, normalizeCouponCode(code)); } catch { /* sem localStorage */ }
+      setShowLanding(false);
+      setInitialAuthView('REGISTER');
+    }
+    url.searchParams.delete('cupom');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  }, []);
+
+  const couponTriedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!currentUser || currentUser.id === 'dev-mode-user' || couponTriedFor.current === currentUser.id) return;
+    let code: string | null = null;
+    try { code = localStorage.getItem(PENDING_COUPON_KEY); } catch { /* sem localStorage */ }
+    if (!code) return;
+    couponTriedFor.current = currentUser.id;
+    const uid = currentUser.id;
+    redeemProCoupon(code).then(res => {
+      // Sem internet: deixa guardado para tentar de novo na próxima vez.
+      if (res.error === 'network') { couponTriedFor.current = null; return; }
+      try { localStorage.removeItem(PENDING_COUPON_KEY); } catch { /* sem localStorage */ }
+      if (res.ok && res.premium_until) {
+        toastSuccess(`Cupom ${code} ativado! Você tem o PRO até ${formatDateBR(res.premium_until)}.`);
+        fetchUserProfile(uid);
+      } else {
+        toastError(`Cupom ${code}: ${couponErrorMessage(res.error || '', res.expires_at)}`);
+      }
+    });
+  }, [currentUser]);
 
   // Mandatory confirmation only for users registered AFTER Jan 16, 2026
   const CUTOFF_DATE = new Date('2026-01-17T00:00:00Z').getTime();
@@ -1028,6 +1066,7 @@ Obs: ${of.description || 'Sem observações'}`;
         setView('DASHBOARD');
       }}
       onCancel={() => setView('DASHBOARD')}
+      onCouponRedeemed={() => fetchUserProfile(currentUser.id)}
     />;
   }
 
