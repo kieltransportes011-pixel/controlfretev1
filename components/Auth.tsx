@@ -4,7 +4,8 @@ import { Browser } from '@capacitor/browser';
 import { User } from '../types';
 import { Button } from './Button';
 import { validateCPF, maskCPF } from '../utils';
-import { Mail, Lock, User as UserIcon, Eye, EyeOff, FileText, ArrowRight, Loader2, CheckCircle, ChevronLeft } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, Eye, EyeOff, FileText, ArrowRight, Loader2, CheckCircle, ChevronLeft, Ticket } from 'lucide-react';
+import { PENDING_COUPON_KEY, normalizeCouponCode } from '../utils/proCoupons';
 import { supabase } from '../supabase';
 import { useToast } from '../contexts/ToastContext';
 
@@ -71,6 +72,15 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onBack, initialView = 'LOGI
   const [recoveryStep, setRecoveryStep] = useState<'VALIDATE' | 'RESET'>('VALIDATE');
   const [justRegisteredUser, setJustRegisteredUser] = useState<User | null>(null);
   const [resendLoading, setResendLoading] = useState(false);
+  // Cupom de 30 dias PRO (opcional). Fica guardado e é usado quando a conta entra.
+  const [coupon, setCoupon] = useState<string>(() => { try { return localStorage.getItem(PENDING_COUPON_KEY) || ''; } catch { return ''; } });
+  const [couponFromLink] = useState(() => !!coupon);
+  const [showCouponField, setShowCouponField] = useState(() => !!coupon);
+  const changeCoupon = (v: string) => {
+    const code = normalizeCouponCode(v).slice(0, 30);
+    setCoupon(code);
+    try { code ? localStorage.setItem(PENDING_COUPON_KEY, code) : localStorage.removeItem(PENDING_COUPON_KEY); } catch { /* sem localStorage */ }
+  };
 
   const [formData, setFormData] = useState({
     name: '',
@@ -592,12 +602,25 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onBack, initialView = 'LOGI
           </div>
         ) : (
           <form onSubmit={handleRegister} className="space-y-4">
+            {couponFromLink && coupon && (
+              <div className="flex items-start gap-2.5 rounded-2xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3.5 py-3" data-testid="aviso-cupom-cadastro">
+                <Ticket className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-sm font-bold text-amber-900 dark:text-amber-200">Cupom <span className="font-mono">{coupon}</span>: você ganha 30 dias de PRO ao criar a conta.</p>
+              </div>
+            )}
             {googleBtn('Criar com Google')}
             {divider('ou preencha')}
             <InputField label="Nome" value={formData.name} onChange={(v: string) => handleChange('name', v)} placeholder="Seu nome completo" autoComplete="name" testId="campo-nome" />
             <InputField label="CPF" value={formData.cpf} onChange={(v: string) => handleChange('cpf', v)} placeholder="000.000.000-00" inputMode="numeric" hint="Usado no recibo e para recuperar a senha." testId="campo-cpf" />
             <InputField label="E-mail" value={formData.email} onChange={(v: string) => handleChange('email', v)} type="email" placeholder="seu@email.com" autoComplete="email" inputMode="email" testId="campo-email" />
             <InputField label="Senha" value={formData.password} onChange={(v: string) => handleChange('password', v)} placeholder="Mínimo 6 caracteres" autoComplete="new-password" isPass passVisible={showPassword} onTogglePass={() => setShowPassword(!showPassword)} testId="campo-senha" />
+            {showCouponField ? (
+              <InputField label="Cupom (opcional)" value={coupon} onChange={changeCoupon} placeholder="Código do cupom" testId="campo-cupom-cadastro" />
+            ) : (
+              <button type="button" onClick={() => setShowCouponField(true)} className={`${linkBtn} flex items-center gap-1.5`} data-testid="tem-cupom-cadastro">
+                <Ticket className="w-4 h-4" /> Tem um cupom?
+              </button>
+            )}
             <button type="submit" disabled={loading} className={primaryCls}>
               {loading ? <Loader2 className="animate-spin" size={20} /> : 'Criar conta grátis'}
             </button>

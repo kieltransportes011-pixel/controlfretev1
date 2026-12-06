@@ -6,7 +6,7 @@ import {
     AlertTriangle, FileText, Activity, Bell, Trash2, Tag,
     Eye, Megaphone, Plus, DollarSign, Calendar, Zap,
     TrendingUp, TrendingDown, BarChart3, Terminal, Cpu,
-    Crosshair, Signal, Handshake, Star, Sparkles, RefreshCw
+    Crosshair, Signal, Handshake, Star, Sparkles, RefreshCw, Ticket
 } from 'lucide-react';
 import { SupportTicket, AdminLog, PlatformNotice, Partner, PartnerOffer, PartnerLead } from '../types';
 import { formatCurrency } from '../utils';
@@ -15,6 +15,7 @@ import { FREE_MONTHLY_FREIGHTS } from '../utils/freePlan';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { isOfferExpired, formatWhatsapp, normalizeWhatsapp } from '../utils/partners';
+import { AdminCoupons } from './AdminCoupons';
 
 interface AdminDashboardProps {
     onBack: () => void;
@@ -37,7 +38,7 @@ interface AdminStats {
     leadsLast30d: number;
 }
 
-type TabView = 'SALES' | 'USERS' | 'SUPPORT' | 'LOGS' | 'NOTICES' | 'REFERRALS' | 'REVENUE' | 'PARTNERS';
+type TabView = 'SALES' | 'USERS' | 'SUPPORT' | 'LOGS' | 'NOTICES' | 'REFERRALS' | 'REVENUE' | 'PARTNERS' | 'COUPONS';
 type PartnersSubTab = 'PARTNERS' | 'OFFERS' | 'LEADS';
 
 const LEAD_STATUS_LABELS: Record<string, string> = {
@@ -877,6 +878,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
         { id: 'USERS', label: 'Usuários', icon: Users },
         { id: 'SUPPORT', label: 'Suporte', icon: MessageCircle, badge: stats.openTickets > 0 ? stats.openTickets : null },
         { id: 'REVENUE', label: 'Receita', icon: DollarSign },
+        { id: 'COUPONS', label: 'Cupons', icon: Ticket },
         { id: 'REFERRALS', label: 'Indicações', icon: TrendingUp },
         { id: 'PARTNERS', label: 'Parceiros', icon: Handshake },
         { id: 'NOTICES', label: 'Avisos', icon: Megaphone },
@@ -1295,6 +1297,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                             </div>
                         </div>
                     )}
+
+                    {/* --- TAB CONTENT: COUPONS --- */}
+                    {activeTab === 'COUPONS' && <AdminCoupons />}
 
                     {/* --- TAB CONTENT: REFERRALS --- */}
                     {activeTab === 'REFERRALS' && (

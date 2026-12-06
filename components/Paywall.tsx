@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { User } from '../types';
 import { Card } from './Card';
-import { Shield, Crown, ExternalLink } from 'lucide-react';
+import { Shield, Crown, ExternalLink, Ticket } from 'lucide-react';
+import { CouponRedeem } from './CouponRedeem';
 import { supabase } from '../supabase';
 import { PricingCard } from './PricingCard';
 import { useToast } from '../contexts/ToastContext';
@@ -14,6 +15,8 @@ interface PaywallProps {
   user: User;
   onPaymentSuccess: () => void;
   onCancel?: () => void;
+  // Cupom de 30 dias PRO usado: recarregar o perfil.
+  onCouponRedeemed?: () => void;
 }
 
 // Google Play policy requires digital subscriptions purchased from inside an
@@ -26,9 +29,10 @@ const SUBSCRIPTION_ENABLED = import.meta.env.VITE_PRO_SUBSCRIPTION === 'on';
 
 const IS_NATIVE_ANDROID = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
-export const Paywall: React.FC<PaywallProps> = ({ user, onCancel }) => {
+export const Paywall: React.FC<PaywallProps> = ({ user, onCancel, onCouponRedeemed }) => {
   const { error: toastError } = useToast();
   const [loading, setLoading] = useState(false);
+  const [showCoupon, setShowCoupon] = useState(false);
 
   const prices = getPlanPrices();
 
@@ -229,6 +233,18 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel }) => {
             </div>
           </div>
         </div>
+        )}
+
+        {(!isPaidPro || showCoupon) && (
+          <div className="px-4 pb-6 md:px-8 -mt-2 max-w-sm mx-auto w-full" data-testid="paywall-cupom">
+            {showCoupon ? (
+              <CouponRedeem compact onRedeemed={() => onCouponRedeemed?.()} onDone={onCancel} />
+            ) : (
+              <button onClick={() => setShowCoupon(true)} className="w-full flex items-center justify-center gap-1.5 text-sm font-extrabold text-slate-500 dark:text-slate-400 hover:text-brand" data-testid="tem-cupom">
+                <Ticket className="w-4 h-4" /> Tem um cupom? Toque aqui
+              </button>
+            )}
+          </div>
         )}
 
         {!IS_NATIVE_ANDROID && (
