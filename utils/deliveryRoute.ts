@@ -21,6 +21,20 @@ export interface RouteStop {
   doneAt?: string; // ISO
   lat?: number;
   lng?: number;
+  codes?: string[]; // código/etiqueta dos pacotes (ex.: BR47)
+  units?: StopUnit[]; // mesmo prédio: várias entregas numa parada só
+  driveSec?: number; // tempo de carro até esta parada (vem do Ordenar)
+  driveM?: number; // distância até esta parada (vem do Ordenar)
+}
+
+// Uma entrega dentro de uma parada com várias (ex.: apto 12, apto 34).
+export interface StopUnit {
+  id: string;
+  label: string;
+  packages: number;
+  codes?: string[];
+  note?: string;
+  delivered?: boolean;
 }
 
 export interface DeliveryRoute {
@@ -56,9 +70,48 @@ export const localDateKey = (d: Date = new Date()) => {
 
 // ---------- Colar lista ----------
 
-export interface ParsedStop { address: string; packages: number; note?: string }
+export interface ParsedStop { address: string; packages: number; note?: string; codes?: string[] }
 
 const PKG_RE = /(\d{1,3})\s*(?:pcts?|pct\.?|pacotes?|pacs?|volumes?|vols?\.?|caixas?|cx)\b\.?/i;
+
+// Código do pacote na linha: "BR2412345678", "SPX123456", "#47", "cód 47".
+// Prefixos em MAIÚSCULAS e com algum número (para não pegar "Brasil").
+const PREFIX_CODE_RE = /\b(?:BR|SPX|MLB?|AMZ|TBA|JT|LGI)[A-Z0-9]*\d[A-Z0-9]*\b/g;
+const HASH_CODE_RE = /#\s?([A-Za-z0-9]{2,20})\b/g;
+const LABEL_CODE_RE = /\bc[oó]d(?:igo)?\.?:?\s*([A-Za-z0-9]{2,20})\b/gi;
+
+export const extractCodes = (line: string) => {
+  const codes: string[] = [];
+  let rest = line;
+  rest = rest.replace(LABEL_CODE_RE, (_m, c) => { codes.push(String(c).toUpperCase()); return ' '; });
+  rest = rest.replace(HASH_CODE_RE, (_m, c) => { codes.push(String(c).toUpperCase()); return ' '; });
+  rest = rest.replace(PREFIX_CODE_RE, (m) => { codes.push(m.toUpperCase()); return ' '; });
+  rest = rest.replace(/\(\s*\)/g, ' ').replace(/\s{2,}/g, ' ').trim();
+  return { codes: Array.from(new Set(codes)), rest };
+};
+
+// Complemento: "apto 32", "bloco B", "casa 2"... (o que diferencia entregas no mesmo prédio)
+const COMPLEMENT_RE = /[\s,–-]*\b(apto?\.?|apartamento|ap\.?|bl(?:oco)?\.?|casa|loja|sala|fundos|cj|conjunto|torre)\b.*$/i;
+
+export const splitComplement = (address: string) => {
+  const parts = address.split(/\s+–\s+/);
+  let base = parts[0];
+  const comp: string[] = parts.slice(1);
+  const m = base.match(COMPLEMENT_RE);
+  if (m && m.index !== undefined && m.index > 3) {
+    comp.unshift(base.slice(m.index).replace(/^[\s,–-]+/, ''));
+    base = base.slice(0, m.index);
+  }
+  return { base: base.replace(/[\s,;–-]+$/, '').trim(), complement: comp.join(' – ').trim() };
+};
+
+// Chave para saber se dois endereços são o mesmo prédio.
+export const addressKey = (address: string) => splitComplement(address).base
+  .toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/\bavenida\b/g, 'av').replace(/\brua\b/g, 'r').replace(/\bnumero\b|\bn[o°º]\b/g, ' ')
+  .replace(/[^a-z0-9]+/g, ' ')
+  .trim();
 
 // Uma parada por linha. Entende coisas como:
 //   "Rua Tiradentes, 402 apto 32 - 3 pct"
@@ -80,6 +133,8 @@ export const parsePastedStops = (text: string): ParsedStop[] => {
     line = line.replace(/^[•*\-–]\s+/, '');
     if (!/[a-zà-ú]{2,}/i.test(line)) continue; // linha sem endereço (só número, emoji...)
 
+    const ex = extractCodes(line);
+    line = ex.rest;
     let packages = 1;
     let note: string | undefined;
 
@@ -113,7 +168,7 @@ export const parsePastedStops = (text: string): ParsedStop[] => {
 
     const address = line.replace(/\s{2,}/g, ' ').replace(/[\s,;–-]+$/, '').trim();
     if (!address) continue;
-    out.push({ address, packages: Math.max(1, Math.min(packages, 999)), ...(note ? { note } : {}) });
+    out.push({ address, packages: Math.max(1, Math.min(packages, 999)), ...(note ? { note } : {}), ...(ex.codes.length ? { codes: ex.codes } : {}) });
   }
   return out;
 };
@@ -133,17 +188,67 @@ export const makeStop = (p: ParsedStop): RouteStop => ({
   address: p.address,
   packages: p.packages,
   ...(p.note ? { note: p.note } : {}),
+  ...(p.codes?.length ? { codes: p.codes } : {}),
   status: 'pending',
   attempts: 0,
 });
 
+const unitFrom = (p: { address: string; packages: number; note?: string; codes?: string[] }, n: number): StopUnit => {
+  const { complement } = splitComplement(p.address);
+  return {
+    id: rid(),
+    label: complement || p.note || `Entrega ${n}`,
+    packages: p.packages,
+    ...(p.codes?.length ? { codes: p.codes } : {}),
+    ...(p.note && complement ? { note: p.note } : {}),
+  };
+};
+
+// Junta mais uma entrega numa parada do mesmo prédio.
+const mergeIntoStop = (stop: RouteStop, p: ParsedStop): RouteStop => {
+  const units = stop.units?.length ? stop.units : [unitFrom(stop, 1)];
+  const unit = unitFrom(p, units.length + 1);
+  const all = [...units, unit];
+  const codes = Array.from(new Set(all.flatMap(u => u.codes || [])));
+  return {
+    ...stop,
+    address: splitComplement(stop.address).base || stop.address,
+    note: undefined,
+    units: all,
+    packages: all.reduce((a, u) => a + u.packages, 0),
+    ...(codes.length ? { codes } : { codes: undefined }),
+  };
+};
+
+export const stopPackagesDelivered = (s: RouteStop) => {
+  if (s.status === 'delivered') return s.packages;
+  if (s.units?.length) return s.units.filter(u => u.delivered).reduce((a, u) => a + u.packages, 0);
+  return 0;
+};
+
 export const stopLimitFor = (hasRoutesPlan: boolean) => (hasRoutesPlan ? MAX_ROUTE_STOPS : FREE_ROUTE_STOP_LIMIT);
 
 // Adiciona respeitando o limite do plano. Devolve quantas ficaram de fora.
+// Endereços iguais (mesmo prédio, outro apto) viram uma parada só, com várias entregas.
 export const addStops = (route: DeliveryRoute, items: ParsedStop[], limit: number) => {
-  const room = Math.max(0, limit - route.stops.length);
-  const accepted = items.slice(0, room).map(makeStop);
-  return { route: { ...route, stops: [...route.stops, ...accepted] }, added: accepted.length, skipped: items.length - accepted.length };
+  const stops = [...route.stops];
+  let added = 0;
+  let merged = 0;
+  let skipped = 0;
+  for (const p of items) {
+    const key = addressKey(p.address);
+    const idx = key ? stops.findIndex(s => s.status === 'pending' && addressKey(s.address) === key) : -1;
+    if (idx >= 0) {
+      stops[idx] = mergeIntoStop(stops[idx], p);
+      merged++;
+    } else if (stops.length < limit) {
+      stops.push(makeStop(p));
+      added++;
+    } else {
+      skipped++;
+    }
+  }
+  return { route: { ...route, stops }, added, merged, skipped };
 };
 
 export const removeStop = (route: DeliveryRoute, id: string): DeliveryRoute => ({ ...route, stops: route.stops.filter(s => s.id !== id) });
@@ -152,7 +257,22 @@ export const nextStop = (route: DeliveryRoute) => route.stops.find(s => s.status
 
 export const markDelivered = (route: DeliveryRoute, id: string, now: Date = new Date()): DeliveryRoute => ({
   ...route,
-  stops: route.stops.map(s => (s.id === id ? { ...s, status: 'delivered' as const, doneAt: now.toISOString(), failReason: undefined } : s)),
+  stops: route.stops.map(s => (s.id === id
+    ? { ...s, status: 'delivered' as const, doneAt: now.toISOString(), failReason: undefined, ...(s.units ? { units: s.units.map(u => ({ ...u, delivered: true })) } : {}) }
+    : s)),
+});
+
+// Mesmo prédio: marca (ou desmarca) uma entrega. Quando todas estão entregues, a parada fica entregue.
+export const toggleUnitDelivered = (route: DeliveryRoute, stopId: string, unitId: string, now: Date = new Date()): DeliveryRoute => ({
+  ...route,
+  stops: route.stops.map(s => {
+    if (s.id !== stopId || !s.units) return s;
+    const units = s.units.map(u => (u.id === unitId ? { ...u, delivered: !u.delivered } : u));
+    const all = units.every(u => u.delivered);
+    return all
+      ? { ...s, units, status: 'delivered' as const, doneAt: now.toISOString(), failReason: undefined }
+      : { ...s, units, ...(s.status === 'delivered' ? { status: 'pending' as const, doneAt: undefined } : {}) };
+  }),
 });
 
 // "Ninguém em casa" volta para o fim da lista (para tentar de novo);
@@ -172,12 +292,20 @@ export const markFailed = (route: DeliveryRoute, id: string, reason: FailReason,
 // Desfaz (por engano): volta a parada para "falta entregar".
 export const undoStop = (route: DeliveryRoute, id: string): DeliveryRoute => ({
   ...route,
-  stops: route.stops.map(s => (s.id === id ? { ...s, status: 'pending' as const, failReason: undefined, failNote: undefined, doneAt: undefined } : s)),
+  stops: route.stops.map(s => (s.id === id
+    ? { ...s, status: 'pending' as const, failReason: undefined, failNote: undefined, doneAt: undefined, ...(s.units ? { units: s.units.map(u => ({ ...u, delivered: false })) } : {}) }
+    : s)),
 });
 
 // Aplica a ordem que veio do servidor: as paradas pendentes na ordem nova,
 // as já resolvidas ficam onde estavam (no começo da lista).
-export const applyOrder = (route: DeliveryRoute, orderedIds: string[], coords: Record<string, { lat: number; lng: number }> = {}, now: Date = new Date()): DeliveryRoute => {
+export const applyOrder = (
+  route: DeliveryRoute,
+  orderedIds: string[],
+  coords: Record<string, { lat: number; lng: number }> = {},
+  now: Date = new Date(),
+  legs: Record<string, { s: number; m: number }> = {},
+): DeliveryRoute => {
   const done = route.stops.filter(s => s.status !== 'pending');
   const pending = route.stops.filter(s => s.status === 'pending');
   const byId = new Map(pending.map(s => [s.id, s]));
@@ -188,7 +316,12 @@ export const applyOrder = (route: DeliveryRoute, orderedIds: string[], coords: R
   }
   // Qualquer parada que o servidor não devolveu continua no fim, na ordem antiga.
   for (const s of pending) if (byId.has(s.id)) ordered.push(s);
-  const withCoords = ordered.map(s => (coords[s.id] ? { ...s, lat: coords[s.id].lat, lng: coords[s.id].lng } : s));
+  const withCoords = ordered.map(s => {
+    let x = coords[s.id] ? { ...s, lat: coords[s.id].lat, lng: coords[s.id].lng } : s;
+    const l = legs[s.id];
+    x = l && Number.isFinite(l.s) && Number.isFinite(l.m) ? { ...x, driveSec: l.s, driveM: l.m } : { ...x, driveSec: undefined, driveM: undefined };
+    return x;
+  });
   return { ...route, stops: [...done, ...withCoords], optimizedAt: now.toISOString() };
 };
 
@@ -217,8 +350,8 @@ export const routeStats = (route: DeliveryRoute, now: Date = new Date()): RouteS
     failedStops: failed.length,
     pendingStops: pending.length,
     totalPackages: s.reduce((a, x) => a + x.packages, 0),
-    deliveredPackages: delivered.reduce((a, x) => a + x.packages, 0),
-    returnPackages: failed.reduce((a, x) => a + x.packages, 0) + pending.reduce((a, x) => a + x.packages, 0),
+    deliveredPackages: s.reduce((a, x) => a + stopPackagesDelivered(x), 0),
+    returnPackages: [...failed, ...pending].reduce((a, x) => a + x.packages - stopPackagesDelivered(x), 0),
     retryStops: pending.filter(x => x.attempts > 0).length,
     minutesOnStreet: Math.max(0, Math.round((now.getTime() - new Date(route.startedAt).getTime()) / 60000)),
   };
@@ -229,6 +362,119 @@ export const formatDuration = (minutes: number) => {
   const m = minutes % 60;
   return h > 0 ? `${h}h${String(m).padStart(2, '0')}` : `${m} min`;
 };
+
+// ---------- Previsão de horários ----------
+
+export interface RouteEstimate {
+  perStopMin: number | null; // minutos por entrega (média do dia)
+  finishAt: Date | null; // quando deve terminar
+  etaById: Record<string, Date>; // chegada prevista em cada parada pendente
+  remainingKm: number | null; // km de carro que faltam (depois do Ordenar)
+}
+
+const DEFAULT_SERVICE_MIN = 3; // tempo parado em cada entrega, até ter a média do dia
+
+// Usa o tempo de carro do Ordenar (quando tem) + o tempo médio parado em cada entrega.
+// Sem o Ordenar, usa só a média do dia (a partir da 3ª parada resolvida).
+export const routeEstimate = (route: DeliveryRoute, now: Date = new Date()): RouteEstimate => {
+  const pending = route.stops.filter(s => s.status === 'pending');
+  const done = route.stops
+    .filter(s => s.status !== 'pending' && s.doneAt)
+    .sort((a, b) => new Date(a.doneAt!).getTime() - new Date(b.doneAt!).getTime());
+  let perStopMin: number | null = null;
+  if (done.length >= 3) {
+    const span = (new Date(done[done.length - 1].doneAt!).getTime() - new Date(done[0].doneAt!).getTime()) / 60000;
+    perStopMin = Math.min(60, Math.max(1, Math.round(span / (done.length - 1))));
+  }
+  const hasDrive = pending.length > 0 && pending.every(s => typeof s.driveSec === 'number');
+  const etaById: Record<string, Date> = {};
+  if (pending.length === 0) return { perStopMin, finishAt: null, etaById, remainingKm: null };
+  if (!hasDrive && perStopMin === null) return { perStopMin, finishAt: null, etaById, remainingKm: null };
+
+  let service = DEFAULT_SERVICE_MIN;
+  if (hasDrive && perStopMin !== null) {
+    const drives = done.filter(s => typeof s.driveSec === 'number').map(s => s.driveSec! / 60);
+    const avgDrive = drives.length ? drives.reduce((a, b) => a + b, 0) / drives.length : 0;
+    service = Math.max(1, perStopMin - avgDrive);
+  }
+  let t = now.getTime();
+  for (const s of pending) {
+    const travel = hasDrive ? (s.driveSec! / 60) : perStopMin!;
+    t += travel * 60000;
+    etaById[s.id] = new Date(t);
+    if (hasDrive) t += service * 60000;
+  }
+  const remainingKm = hasDrive ? Math.round(pending.reduce((a, s) => a + (s.driveM || 0), 0) / 100) / 10 : null;
+  return { perStopMin, finishAt: new Date(t), etaById, remainingKm };
+};
+
+export const formatClock = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+// ---------- Buscar pacote ----------
+
+const normalizeSearch = (s: string) => s.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]+/g, '');
+
+export interface PackageHit { stop: RouteStop; position: number; unit?: StopUnit; matched: 'code' | 'text'; zone: LoadZone | null }
+
+// Procura pelo código da etiqueta (ou parte dele), pela rua, pelo apto ou pela observação.
+export const findPackage = (route: DeliveryRoute, query: string): PackageHit[] => {
+  const q = normalizeSearch(query);
+  if (q.length < 2) return [];
+  const zones = loadZones(route);
+  const hits: PackageHit[] = [];
+  route.stops.forEach((stop, i) => {
+    const position = i + 1;
+    const zone = zones[stop.id] ?? null;
+    const units = stop.units?.length ? stop.units : null;
+    if (units) {
+      for (const u of units) {
+        if ((u.codes || []).some(c => normalizeSearch(c).includes(q))) { hits.push({ stop, position, unit: u, matched: 'code', zone }); return; }
+      }
+    } else if ((stop.codes || []).some(c => normalizeSearch(c).includes(q))) {
+      hits.push({ stop, position, matched: 'code', zone });
+      return;
+    }
+    // Texto só a partir de 3 letras/números (para "47" não achar todo endereço com 47)
+    if (q.length >= 3 && /[A-Z]/.test(q)) {
+      const text = [stop.address, stop.note, ...(units || []).map(u => `${u.label} ${u.note || ''}`)].join(' ');
+      if (normalizeSearch(text).includes(q)) hits.push({ stop, position, matched: 'text', zone });
+    }
+  });
+  // Primeiro as que ainda faltam entregar
+  return hits.sort((a, b) => Number(a.stop.status !== 'pending') - Number(b.stop.status !== 'pending'));
+};
+
+// ---------- Ordem de carregamento ----------
+
+export type LoadZone = 'front' | 'middle' | 'back';
+export const LOAD_ZONE_LABEL: Record<LoadZone, string> = {
+  front: 'Frente do carro (sai primeiro)',
+  middle: 'Meio',
+  back: 'Fundo do carro (sai por último)',
+};
+
+// Divide as paradas pendentes em 3 partes, na ordem de entrega.
+export const loadZones = (route: DeliveryRoute): Record<string, LoadZone> => {
+  const pending = route.stops.filter(s => s.status === 'pending');
+  const out: Record<string, LoadZone> = {};
+  const n = pending.length;
+  pending.forEach((s, i) => {
+    out[s.id] = n < 3 ? 'front' : i < Math.ceil(n / 3) ? 'front' : i < Math.ceil((2 * n) / 3) ? 'middle' : 'back';
+  });
+  return out;
+};
+
+export const loadingPlan = (route: DeliveryRoute) => {
+  const zones = loadZones(route);
+  const groups: { zone: LoadZone; stops: { stop: RouteStop; position: number }[] }[] = (['front', 'middle', 'back'] as LoadZone[]).map(zone => ({ zone, stops: [] }));
+  route.stops.forEach((stop, i) => {
+    const z = zones[stop.id];
+    if (z) groups.find(g => g.zone === z)!.stops.push({ stop, position: i + 1 });
+  });
+  return groups.filter(g => g.stops.length > 0);
+};
+
+export const allCodes = (s: RouteStop) => Array.from(new Set([...(s.codes || []), ...(s.units || []).flatMap(u => u.codes || [])]));
 
 // ---------- Navegação ----------
 

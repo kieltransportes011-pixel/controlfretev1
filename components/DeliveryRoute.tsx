@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Navigation, Check, X, Plus, Trash2, Lock, Wand2, RotateCcw, Package, ClipboardPaste, Keyboard, Crown, Loader2 } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Navigation, Check, Plus, Trash2, Lock, Wand2, RotateCcw, Package, ClipboardPaste, Keyboard, Crown, Loader2, Search, Boxes, Maximize2, Map as MapIcon, List } from 'lucide-react';
 import { AppSettings, Expense, User } from '../types';
 import { supabase } from '../supabase';
 import { formatCurrency } from '../utils';
@@ -9,8 +9,16 @@ import {
   FailReason,
   FAIL_REASONS,
   FREE_ROUTE_STOP_LIMIT,
+  LOAD_ZONE_LABEL,
   MAX_ROUTE_STOPS,
+  RouteStop,
   addStops,
+  allCodes,
+  findPackage,
+  formatClock,
+  loadingPlan,
+  routeEstimate,
+  toggleUnitDelivered,
   applyOrder,
   closeDaySummary,
   defaultPaymentDate,
@@ -52,6 +60,17 @@ interface DeliveryRouteProps {
   onCloseDay: (f: CloseDayFreight) => Promise<boolean>;
 }
 
+const RouteMap = lazy(() => import('./RouteMap'));
+
+const Codes: React.FC<{ codes: string[]; max?: number }> = ({ codes, max = 4 }) => (
+  codes.length ? (
+    <span className="inline-flex flex-wrap gap-1 align-middle">
+      {codes.slice(0, max).map(c => <span key={c} className="font-mono text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-1.5 py-0.5 rounded-md">{c}</span>)}
+      {codes.length > max && <span className="text-[11px] font-bold text-slate-400">+{codes.length - max}</span>}
+    </span>
+  ) : null
+);
+
 const CLIENTS = ['Shopee', 'Mercado Livre', 'Amazon', 'Loggi', 'J&T'];
 const NAV_KEY = 'cf_delivery_nav_app';
 
@@ -77,10 +96,14 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
   const [route, setRoute] = useState<Route | null>(() => loadRoute(user.id));
   const [clientChoice, setClientChoice] = useState('Shopee');
   const [customClient, setCustomClient] = useState('');
-  const [sheet, setSheet] = useState<null | 'add' | 'fail' | 'close'>(null);
+  const [sheet, setSheet] = useState<null | 'add' | 'fail' | 'close' | 'load' | 'search'>(null);
+  const [view, setView] = useState<'list' | 'map'>('list');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [searchQ, setSearchQ] = useState('');
+  const [loadMode, setLoadMode] = useState<'stop' | 'code'>('stop');
   const [addMode, setAddMode] = useState<'paste' | 'type'>('paste');
   const [pasteText, setPasteText] = useState('');
-  const [typed, setTyped] = useState({ address: '', packages: '1', note: '' });
+  const [typed, setTyped] = useState({ address: '', packages: '1', note: '', code: '' });
   const [failReason, setFailReason] = useState<FailReason>('not_home');
   const [failNote, setFailNote] = useState('');
   const [failStopId, setFailStopId] = useState<string | null>(null);
@@ -104,14 +127,21 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
   const [navApp, setNavApp] = useState<'waze' | 'google'>(() => {
     try { return localStorage.getItem(NAV_KEY) === 'google' ? 'google' : 'waze'; } catch { return 'waze'; }
   });
-  const [, tick] = useState(0);
 
   // Atualiza o "na rua há" a cada minuto
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 60000); return () => clearInterval(t); }, []);
   useEffect(() => { saveRoute(user.id, route); }, [route, user.id]);
 
   const limit = stopLimitFor(hasRoutesPlan);
-  const stats = useMemo(() => (route ? routeStats(route) : null), [route, route?.stops]);
+  const [tickN, tick] = useState(0);
+  const stats = useMemo(() => (route ? routeStats(route) : null), [route, route?.stops, tickN]);
+  const estimate = useMemo(() => (route ? routeEstimate(route) : null), [route, tickN]);
+  const mapStops = useMemo(() => (route ? route.stops
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => typeof s.lat === 'number' && typeof s.lng === 'number')
+    .map(({ s, i }) => ({ id: s.id, lat: s.lat!, lng: s.lng!, position: i + 1, status: s.status, retry: s.attempts > 0 })) : []), [route]);
+  const hasMap = mapStops.length > 0;
+  const searchHits = useMemo(() => (route && sheet === 'search' ? findPackage(route, searchQ) : []), [route, sheet, searchQ]);
   const next = route ? nextStop(route) : undefined;
   const parsed = useMemo(() => parsePastedStops(pasteText), [pasteText]);
 
@@ -145,10 +175,11 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
       if (hasRoutesPlan) toastError(`A rota vai até ${MAX_ROUTE_STOPS} paradas. ${r.skipped} ficaram de fora.`);
       else toastError(`Sem o PRO Entregas a rota vai até ${FREE_ROUTE_STOP_LIMIT} paradas. ${r.skipped} ficaram de fora.`);
     } else {
-      toastSuccess(`${r.added} ${r.added === 1 ? 'parada adicionada' : 'paradas adicionadas'}`);
+      const m = r.merged ? ` · ${r.merged} ${r.merged === 1 ? 'entrega juntada' : 'entregas juntadas'} no mesmo prédio` : '';
+      toastSuccess(`${r.added} ${r.added === 1 ? 'parada adicionada' : 'paradas adicionadas'}${m}`);
     }
     setPasteText('');
-    setTyped({ address: '', packages: '1', note: '' });
+    setTyped({ address: '', packages: '1', note: '', code: '' });
     setSheet(null);
   };
 
@@ -180,7 +211,8 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
         throw new Error(msg);
       }
       if (!data?.order) throw new Error(data?.error || 'Não foi possível ordenar agora.');
-      setRoute(applyOrder(route, data.order, data.coords || {}));
+      setRoute(applyOrder(route, data.order, data.coords || {}, new Date(), data.legs || {}));
+      setSelectedId(null);
       const left = typeof data.remainingToday === 'number' ? ` Você ainda pode ordenar ${data.remainingToday}x hoje.` : '';
       toastSuccess(`Rota ordenada${data.distanceKm ? ` (${String(data.distanceKm).replace('.', ',')} km)` : ''}.${left}`);
     } catch (e: any) {
@@ -294,6 +326,60 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
   }
 
   const failStop = failStopId ? route.stops.find(s => s.id === failStopId) : undefined;
+  const positionOf = (id: string) => route.stops.findIndex(s => s.id === id) + 1;
+  const selected = selectedId ? route.stops.find(s => s.id === selectedId) : undefined;
+  const focus = selected && selected.status === 'pending' ? selected : next;
+  const eta = (id: string) => estimate?.etaById[id];
+
+  const deliver = (s: RouteStop) => { setRoute(markDelivered(route, s.id)); if (selectedId === s.id) setSelectedId(null); };
+
+  const stopCard = (s: RouteStop, isNext: boolean) => {
+    const units = s.units?.length ? s.units : null;
+    const left = units ? units.filter(u => !u.delivered).length : 0;
+    const someDone = units ? units.some(u => u.delivered) : false;
+    const e = eta(s.id);
+    return (
+      <div className="bg-white dark:bg-slate-900 rounded-3xl border-2 border-brand dark:border-blue-500 p-5" data-testid="proxima-parada">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-block text-[10px] font-black tracking-widest text-brand dark:text-blue-200 bg-blue-100 dark:bg-blue-900/50 px-2 py-1 rounded-full">{isNext ? 'PRÓXIMA' : 'PARADA'} · Nº {positionOf(s.id)}{s.attempts > 0 ? ` · ${s.attempts + 1}ª TENTATIVA` : ''}</span>
+          {units && <span className="inline-block text-[10px] font-black tracking-widest text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/40 px-2 py-1 rounded-full" data-testid="tag-mesmo-predio">MESMO PRÉDIO · {units.length} ENTREGAS</span>}
+          {e && <span className="ml-auto text-xs font-black text-brand dark:text-blue-400" data-testid="eta-proxima">chega {formatClock(e)}{typeof s.driveM === 'number' && s.driveM > 0 ? ` · ${String(Math.round(s.driveM / 100) / 10).replace('.', ',')} km` : ''}</span>}
+        </div>
+        <p className="text-lg font-black text-slate-800 dark:text-white mt-2 leading-snug">{s.address}</p>
+        <p className="text-sm text-slate-500">{s.packages} {s.packages === 1 ? 'pacote' : 'pacotes'} {!units && <Codes codes={allCodes(s)} />}</p>
+        {s.note && <p className="mt-3 text-sm font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-xl">📝 {s.note}</p>}
+        {units && (
+          <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800" data-testid="entregas-predio">
+            {units.map(u => (
+              <button key={u.id} onClick={() => setRoute(toggleUnitDelivered(route, s.id, u.id))} className="w-full flex items-start gap-3 py-2.5 text-left">
+                <span className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 ${u.delivered ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300 dark:border-slate-600'}`}>{u.delivered && <Check className="w-4 h-4" strokeWidth={3} />}</span>
+                <span className="flex-1 min-w-0">
+                  <span className={`block font-bold text-[15px] ${u.delivered ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-white'}`}>{u.label}</span>
+                  <span className="block text-xs text-slate-500">{u.packages} {u.packages === 1 ? 'pacote' : 'pacotes'}{u.note ? ` · ${u.note}` : ''} <Codes codes={u.codes || []} /></span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+        <button onClick={() => openNav(s)} className="mt-4 w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black text-base flex items-center justify-center gap-2" data-testid="botao-ir"><Navigation className="w-5 h-5" /> Ir ({navApp === 'waze' ? 'Waze' : 'Google Maps'})</button>
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          <button onClick={() => deliver(s)} className="py-3.5 rounded-2xl bg-emerald-600 text-white font-black flex items-center justify-center gap-1.5" data-testid="botao-entregue"><Check className="w-5 h-5" strokeWidth={3} /> {units && left > 1 ? (someDone ? `Entregar os outros ${left}` : `Entregar os ${left}`) : 'Entregue'}</button>
+          <button onClick={() => { setFailStopId(s.id); setSheet('fail'); }} className="py-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white font-black" data-testid="botao-nao-entregue">Não entregue</button>
+        </div>
+        <div className="flex justify-center gap-4 mt-3 text-xs font-bold text-slate-400">
+          <button onClick={() => setNav('waze')} className={navApp === 'waze' ? 'text-brand dark:text-blue-400' : ''}>Waze</button>
+          <button onClick={() => setNav('google')} className={navApp === 'google' ? 'text-brand dark:text-blue-400' : ''}>Google Maps</button>
+          {!isNext && <button onClick={() => setSelectedId(null)} className="text-slate-500">Voltar para a próxima</button>}
+        </div>
+      </div>
+    );
+  };
+
+  const mapBox = (h: string, interactive: boolean) => (
+    <Suspense fallback={<div className={`${h} rounded-3xl bg-slate-100 dark:bg-slate-800 animate-pulse`} />}>
+      <RouteMap stops={mapStops} selectedId={focus?.id} onSelect={interactive ? (id) => setSelectedId(id) : undefined} interactive={interactive} className={`${h} w-full rounded-3xl overflow-hidden border border-slate-100 dark:border-slate-800`} />
+    </Suspense>
+  );
   const done = route.stops.filter(s => s.status !== 'pending');
   const upcoming = route.stops.filter(s => s.status === 'pending' && s.id !== next?.id);
   const pct = stats && stats.totalStops ? Math.round((stats.doneStops / stats.totalStops) * 100) : 0;
@@ -312,11 +398,26 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             <p className="text-[11px] font-black tracking-[0.18em] text-blue-300 uppercase">Rota {route.client}</p>
             <p className="mt-1 text-4xl font-black">{stats.doneStops} <span className="text-lg font-semibold text-slate-300">de {stats.totalStops} paradas</span></p>
             <div className="h-2 rounded-full bg-white/15 my-3 overflow-hidden"><div className="h-full bg-emerald-400 rounded-full transition-all" style={{ width: `${pct}%` }} /></div>
-            <div className="grid grid-cols-3 gap-2 text-sm">
-              <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Pacotes</span><b>{stats.deliveredPackages} / {stats.totalPackages}</b></div>
-              <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Na rua há</span><b>{formatDuration(stats.minutesOnStreet)}</b></div>
-              <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Não entregues</span><b>{stats.failedStops + stats.retryStops}</b></div>
-            </div>
+            {estimate?.finishAt ? (
+              <div className="grid grid-cols-3 gap-2 text-sm" data-testid="rota-previsao">
+                <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Termina por volta de</span><b>{formatClock(estimate.finishAt)}</b></div>
+                {estimate.perStopMin
+                  ? <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Por entrega</span><b>{estimate.perStopMin} min</b></div>
+                  : <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Pacotes</span><b>{stats.deliveredPackages} / {stats.totalPackages}</b></div>}
+                {estimate.remainingKm !== null
+                  ? <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Falta rodar</span><b>{String(estimate.remainingKm).replace('.', ',')} km</b></div>
+                  : estimate.perStopMin
+                    ? <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Pacotes</span><b>{stats.deliveredPackages} / {stats.totalPackages}</b></div>
+                    : <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Na rua há</span><b>{formatDuration(stats.minutesOnStreet)}</b></div>}
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2 text-sm">
+                <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Pacotes</span><b>{stats.deliveredPackages} / {stats.totalPackages}</b></div>
+                <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Na rua há</span><b>{formatDuration(stats.minutesOnStreet)}</b></div>
+                <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Não entregues</span><b>{stats.failedStops + stats.retryStops}</b></div>
+              </div>
+            )}
+            {estimate?.finishAt && <p className="mt-2 text-[11px] text-slate-300">{stats.deliveredPackages} de {stats.totalPackages} pacotes · na rua há {formatDuration(stats.minutesOnStreet)}{stats.failedStops + stats.retryStops ? ` · ${stats.failedStops + stats.retryStops} não entregues` : ''}</p>}
           </div>
         )}
 
@@ -327,24 +428,37 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             <p className="text-sm text-slate-500 mt-1">Cole a lista de endereços ou digite um por um.</p>
             <button onClick={() => setSheet('add')} className="mt-4 px-5 py-3 rounded-xl bg-brand dark:bg-blue-600 text-white font-black">Adicionar paradas</button>
           </div>
-        ) : next ? (
-          <div>
-            <p className="text-[11px] font-black uppercase tracking-widest text-slate-400 mb-2 px-1">Agora</p>
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border-2 border-brand dark:border-blue-500 p-5" data-testid="proxima-parada">
-              <span className="inline-block text-[10px] font-black tracking-widest text-brand dark:text-blue-400 bg-blue-100 dark:bg-blue-900/50 dark:text-blue-200 px-2 py-1 rounded-full">PRÓXIMA{next.attempts > 0 ? ` · ${next.attempts + 1}ª TENTATIVA` : ''}</span>
-              <p className="text-lg font-black text-slate-800 dark:text-white mt-2 leading-snug">{next.address}</p>
-              <p className="text-sm text-slate-500">{next.packages} {next.packages === 1 ? 'pacote' : 'pacotes'}</p>
-              {next.note && <p className="mt-3 text-sm font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-xl">📝 {next.note}</p>}
-              <button onClick={() => openNav(next)} className="mt-4 w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black text-base flex items-center justify-center gap-2" data-testid="botao-ir"><Navigation className="w-5 h-5" /> Ir ({navApp === 'waze' ? 'Waze' : 'Google Maps'})</button>
-              <div className="grid grid-cols-2 gap-2 mt-2">
-                <button onClick={() => setRoute(markDelivered(route, next.id))} className="py-3.5 rounded-2xl bg-emerald-600 text-white font-black flex items-center justify-center gap-1.5" data-testid="botao-entregue"><Check className="w-5 h-5" strokeWidth={3} /> Entregue</button>
-                <button onClick={() => { setFailStopId(next.id); setSheet('fail'); }} className="py-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white font-black" data-testid="botao-nao-entregue">Não entregue</button>
-              </div>
-              <div className="flex justify-center gap-4 mt-3 text-xs font-bold text-slate-400">
-                <button onClick={() => setNav('waze')} className={navApp === 'waze' ? 'text-brand dark:text-blue-400' : ''}>Waze</button>
-                <button onClick={() => setNav('google')} className={navApp === 'google' ? 'text-brand dark:text-blue-400' : ''}>Google Maps</button>
-              </div>
+        ) : (<>
+          {hasMap && (
+            <div className="flex bg-slate-100 dark:bg-slate-800 rounded-xl p-1" data-testid="alternar-mapa">
+              <button onClick={() => setView('list')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${view === 'list' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}><List className="w-4 h-4" /> Lista</button>
+              <button onClick={() => setView('map')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${view === 'map' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`} data-testid="botao-ver-mapa"><MapIcon className="w-4 h-4" /> Mapa</button>
             </div>
+          )}
+          {hasMap && view === 'list' && (
+            <div className="relative">
+              {mapBox('h-52', false)}
+              <button onClick={() => setView('map')} className="absolute left-3 bottom-3 z-[500] bg-white dark:bg-slate-900 text-slate-800 dark:text-white text-xs font-black px-3 py-1.5 rounded-full shadow flex items-center gap-1"><Maximize2 className="w-3.5 h-3.5" /> Ver mapa inteiro</button>
+            </div>
+          )}
+          {hasMap && view === 'map' && mapBox('h-[55vh] md:h-[480px]', true)}
+          {!hasMap && route.stops.filter(s => s.status === 'pending').length >= 2 && (
+            <button onClick={optimize} className="w-full text-left rounded-2xl border border-dashed border-blue-300 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-900/10 p-4 flex items-center gap-3" data-testid="dica-ordenar">
+              <MapIcon className="w-6 h-6 text-brand dark:text-blue-400 shrink-0" />
+              <span className="text-sm text-slate-700 dark:text-slate-200"><b className="block">Veja a rota no mapa</b>Toque em <b>Ordenar</b>: o app coloca as paradas na melhor ordem, mostra o mapa e o horário de chegada em cada uma.</span>
+            </button>
+          )}
+          {view === 'list' || !hasMap ? <div className="grid grid-cols-3 gap-2" data-testid="ferramentas-rota">
+            <button onClick={() => setSheet('load')} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl py-3 px-1 text-xs font-black text-slate-700 dark:text-slate-200 flex flex-col items-center gap-1" data-testid="botao-carregar"><Boxes className="w-5 h-5 text-brand dark:text-blue-400" /> Ordem de carregar</button>
+            <button onClick={() => { setSearchQ(''); setSheet('search'); }} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl py-3 px-1 text-xs font-black text-slate-700 dark:text-slate-200 flex flex-col items-center gap-1" data-testid="botao-buscar"><Search className="w-5 h-5 text-brand dark:text-blue-400" /> Buscar pacote</button>
+            <button onClick={optimize} disabled={optimizing} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl py-3 px-1 text-xs font-black text-slate-700 dark:text-slate-200 flex flex-col items-center gap-1 disabled:opacity-50" data-testid="botao-ordenar">
+              {optimizing ? <Loader2 className="w-5 h-5 animate-spin text-brand dark:text-blue-400" /> : hasRoutesPlan ? <Wand2 className="w-5 h-5 text-brand dark:text-blue-400" /> : <Lock className="w-5 h-5 text-slate-400" />} Ordenar
+            </button>
+          </div> : null}
+          {focus ? (
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-widest text-slate-400 mb-2 px-1">{focus.id === next?.id ? 'Agora' : 'Parada escolhida no mapa'}</p>
+            {stopCard(focus, focus.id === next?.id)}
           </div>
         ) : (
           <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-3xl p-5 text-center">
@@ -352,7 +466,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">Agora é só fechar o dia.</p>
           </div>
         )}
-
+        </>)}
         {route.stops.length > 0 && (
           <button onClick={() => setSheet('close')} className="hidden md:block w-full py-4 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black">Fechar o dia</button>
         )}
@@ -364,21 +478,19 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             <div className="flex items-center justify-between gap-2 px-1">
               <p className="text-[11px] font-black uppercase tracking-widest text-slate-400">Próximas ({upcoming.length})</p>
               <div className="flex items-center gap-3">
-                <button onClick={optimize} disabled={optimizing} className="flex items-center gap-1 text-sm font-black text-brand dark:text-blue-400 disabled:opacity-50" data-testid="botao-ordenar">
-                  {optimizing ? <Loader2 className="w-4 h-4 animate-spin" /> : hasRoutesPlan ? <Wand2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />} Ordenar
-                </button>
                 <button onClick={() => setSheet('add')} className="flex items-center gap-1 text-sm font-black text-brand dark:text-blue-400" data-testid="botao-adicionar"><Plus className="w-4 h-4" /> Adicionar</button>
               </div>
             </div>
             {upcoming.length > 0 && (
               <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800">
-                {upcoming.map((s, i) => (
-                  <div key={s.id} className="flex items-start gap-3 p-3.5">
-                    <span className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-black text-slate-600 dark:text-slate-300 shrink-0">{stats!.doneStops + i + 2}</span>
-                    <div className="flex-1 min-w-0">
+                {upcoming.map((s) => (
+                  <div key={s.id} className="flex items-start gap-3 p-3.5" data-testid="linha-proxima">
+                    <button onClick={() => { setSelectedId(s.id); }} className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${focus?.id === s.id ? 'bg-brand dark:bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{positionOf(s.id)}</button>
+                    <button onClick={() => setSelectedId(s.id)} className="flex-1 min-w-0 text-left">
                       <p className="font-bold text-slate-800 dark:text-white text-[15px] leading-snug">{s.address}</p>
-                      <p className="text-xs text-slate-500">{s.packages} {s.packages === 1 ? 'pacote' : 'pacotes'}{s.note ? ` · ${s.note}` : ''}{s.attempts > 0 ? ' · tentar de novo' : ''}</p>
-                    </div>
+                      <p className="text-xs text-slate-500">{s.packages} {s.packages === 1 ? 'pacote' : 'pacotes'}{s.units?.length ? ` · ${s.units.length} entregas no prédio` : ''}{s.note ? ` · ${s.note}` : ''}{s.attempts > 0 ? ' · tentar de novo' : ''} <Codes codes={allCodes(s)} max={3} /></p>
+                    </button>
+                    {eta(s.id) && <span className="text-xs font-black text-brand dark:text-blue-400 whitespace-nowrap pt-0.5">chega {formatClock(eta(s.id)!)}</span>}
                     <button onClick={() => setRoute(removeStop(route, s.id))} className="p-1.5 text-slate-300 hover:text-red-500" aria-label="Tirar parada"><Trash2 className="w-4 h-4" /></button>
                   </div>
                 ))}
@@ -420,7 +532,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
       {sheet === 'add' && (
         <Sheet onClose={() => setSheet(null)} testId="sheet-adicionar">
           <h2 className="text-xl font-black text-slate-800 dark:text-white">Adicionar paradas</h2>
-          <p className="text-sm text-slate-500 mt-1">Cole uma lista inteira (do WhatsApp, por exemplo), uma parada por linha, ou digite uma por uma.</p>
+          <p className="text-sm text-slate-500 mt-1">Cole uma lista inteira (do WhatsApp, por exemplo), uma parada por linha, ou digite uma por uma. Endereços iguais viram uma parada só, e o código do pacote (BR47, #47) pode vir na mesma linha.</p>
           <div className="flex bg-slate-100 dark:bg-slate-800 rounded-xl p-1 mt-4">
             <button onClick={() => setAddMode('paste')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${addMode === 'paste' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}><ClipboardPaste className="w-4 h-4" /> Colar lista</button>
             <button onClick={() => setAddMode('type')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${addMode === 'type' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}><Keyboard className="w-4 h-4" /> Digitar</button>
@@ -433,7 +545,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
                   <p className="mt-3 text-sm font-black text-emerald-600">✓ {parsed.length} {parsed.length === 1 ? 'endereço encontrado' : 'endereços encontrados'} · {parsed.reduce((a, p) => a + p.packages, 0)} pacotes</p>
                   <div className="mt-2 max-h-44 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 text-sm" data-testid="previa-colar">
                     {parsed.map((p, i) => (
-                      <div key={i} className="px-3 py-2"><b className="text-slate-700 dark:text-slate-200">{p.address}</b><span className="text-slate-500"> · {p.packages} {p.packages === 1 ? 'pacote' : 'pacotes'}{p.note ? ` · ${p.note}` : ''}</span></div>
+                      <div key={i} className="px-3 py-2"><b className="text-slate-700 dark:text-slate-200">{p.address}</b><span className="text-slate-500"> · {p.packages} {p.packages === 1 ? 'pacote' : 'pacotes'}{p.note ? ` · ${p.note}` : ''}</span> <Codes codes={p.codes || []} /></div>
                     ))}
                   </div>
                 </>
@@ -450,9 +562,87 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
                 <input value={typed.packages} onChange={e => setTyped({ ...typed, packages: e.target.value.replace(/\D/g, '') })} inputMode="numeric" placeholder="Pacotes" className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white" />
                 <input value={typed.note} onChange={e => setTyped({ ...typed, note: e.target.value })} placeholder="Observação (opcional)" className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white" />
               </div>
-              <button disabled={typed.address.trim().length < 4} onClick={() => handleAdd([{ address: typed.address.trim(), packages: Math.max(1, Number(typed.packages) || 1), ...(typed.note.trim() ? { note: typed.note.trim() } : {}) }])} className="w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black disabled:opacity-40">Adicionar parada</button>
+              <input value={typed.code} onChange={e => setTyped({ ...typed, code: e.target.value.toUpperCase() })} placeholder="Código do pacote (opcional, ex.: BR47)" className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white font-mono" data-testid="campo-codigo" />
+              <button disabled={typed.address.trim().length < 4} onClick={() => handleAdd([{ address: typed.address.trim(), packages: Math.max(1, Number(typed.packages) || 1), ...(typed.note.trim() ? { note: typed.note.trim() } : {}), ...(typed.code.trim() ? { codes: typed.code.split(/[\s,;]+/).filter(Boolean) } : {}) }])} className="w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black disabled:opacity-40">Adicionar parada</button>
             </div>
           )}
+        </Sheet>
+      )}
+
+      {sheet === 'load' && (
+        <Sheet onClose={() => setSheet(null)} testId="sheet-carregar">
+          <h2 className="text-xl font-black text-slate-800 dark:text-white">Ordem de carregamento</h2>
+          <p className="text-sm text-slate-500 mt-1">Coloque primeiro no fundo do carro o que você entrega por último. Assim, cada pacote está na mão na hora certa.</p>
+          <div className="flex bg-slate-100 dark:bg-slate-800 rounded-xl p-1 mt-4">
+            <button onClick={() => setLoadMode('stop')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold ${loadMode === 'stop' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}>Por parada</button>
+            <button onClick={() => setLoadMode('code')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold ${loadMode === 'code' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}>Por código</button>
+          </div>
+          {(() => {
+            const plan = loadingPlan(route);
+            if (plan.length === 0) return <p className="mt-6 text-center text-sm text-slate-500">Nenhuma parada pendente.</p>;
+            return (
+              <div className="mt-2" data-testid="plano-carregar">
+                {!route.optimizedAt && <p className="mt-3 text-xs font-bold text-amber-600">A ordem é a da lista. {hasRoutesPlan ? 'Toque em Ordenar antes de carregar para usar a melhor ordem.' : ''}</p>}
+                {plan.map(g => (
+                  <div key={g.zone}>
+                    <p className="mt-4 text-[11px] font-black uppercase tracking-widest text-slate-400">{LOAD_ZONE_LABEL[g.zone]}</p>
+                    {loadMode === 'stop' ? (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {g.stops.map(({ stop, position }) => (
+                          <div key={stop.id} className="flex items-center gap-3 py-2.5">
+                            <span className="w-8 h-8 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-black flex items-center justify-center shrink-0">{position}</span>
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800 dark:text-white text-sm leading-snug">{stop.address}</p>
+                              <p className="text-xs text-slate-500">{stop.packages} {stop.packages === 1 ? 'pacote' : 'pacotes'} <Codes codes={allCodes(stop)} max={6} /></p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {g.stops.flatMap(({ stop, position }) => {
+                          const codes = allCodes(stop);
+                          return codes.length ? codes.map(c => <span key={stop.id + c} className="font-mono text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-1 rounded-lg">{c} <span className="text-slate-400">· {position}</span></span>)
+                            : [<span key={stop.id} className="text-xs font-bold bg-slate-50 dark:bg-slate-800/50 text-slate-400 px-2 py-1 rounded-lg">sem código · {position}</span>];
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+          <button onClick={() => setSheet(null)} className="mt-5 w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black">Pronto</button>
+        </Sheet>
+      )}
+
+      {sheet === 'search' && (
+        <Sheet onClose={() => setSheet(null)} testId="sheet-buscar">
+          <h2 className="text-xl font-black text-slate-800 dark:text-white">Buscar pacote</h2>
+          <p className="text-sm text-slate-500 mt-1">Digite o código da etiqueta, o nome da rua ou o apartamento.</p>
+          <div className="relative mt-4">
+            <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input autoFocus value={searchQ} onChange={e => setSearchQ(e.target.value)} placeholder="Ex.: 47 ou Augusta" className="w-full pl-11 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white text-lg font-bold" data-testid="campo-buscar" />
+          </div>
+          {searchQ.trim().length >= 2 && searchHits.length === 0 && <p className="mt-4 text-sm text-slate-500 text-center">Nenhuma parada com "{searchQ}".</p>}
+          <div className="space-y-2 mt-4" data-testid="resultado-busca">
+            {searchHits.slice(0, 8).map(h => (
+              <div key={h.stop.id + (h.unit?.id || '')} className={`rounded-2xl p-4 border-2 ${h.stop.status === 'pending' ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20' : 'border-slate-200 dark:border-slate-700'}`}>
+                <p className={`text-[11px] font-black tracking-widest uppercase ${h.stop.status === 'pending' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'}`}>
+                  {h.stop.status === 'pending' ? `Achei${h.zone ? ` · ${LOAD_ZONE_LABEL[h.zone].split(' (')[0].toLowerCase()}` : ''}` : h.stop.status === 'delivered' ? 'Já entregue' : 'Para devolver'}
+                </p>
+                <p className={`text-2xl font-black ${h.stop.status === 'pending' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'}`}>Parada {h.position}</p>
+                <p className="font-bold text-slate-800 dark:text-white">{h.stop.address}{h.unit ? ` · ${h.unit.label}` : ''}</p>
+                <p className="text-xs text-slate-500 mt-0.5"><Codes codes={h.unit?.codes || allCodes(h.stop)} max={6} /></p>
+                {h.stop.status === 'pending' && (
+                  <div className="grid grid-cols-2 gap-2 mt-3">
+                    <button onClick={() => { setSelectedId(h.stop.id); setSheet(null); }} className="py-3 rounded-xl bg-brand dark:bg-blue-600 text-white font-black text-sm">Ver parada</button>
+                    <button onClick={() => openNav(h.stop)} className="py-3 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-black text-sm flex items-center justify-center gap-1"><Navigation className="w-4 h-4" /> Ir agora</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </Sheet>
       )}
 
