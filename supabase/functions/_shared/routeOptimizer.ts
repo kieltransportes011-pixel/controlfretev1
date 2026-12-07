@@ -46,7 +46,14 @@ export const buildRequestBody = (origin: StopIn | LatLng, chunk: StopIn[]) => {
 };
 
 // Só os campos necessários (não muda o nível de preço).
-export const FIELD_MASK = 'routes.optimizedIntermediateWaypointIndex,routes.distanceMeters,routes.duration,routes.legs.endLocation,routes.legs.distanceMeters';
+// legs.duration e legs.startLocation entram no mesmo pedido (horário previsto e mapa), sem custo a mais.
+export const FIELD_MASK = 'routes.optimizedIntermediateWaypointIndex,routes.distanceMeters,routes.duration,routes.legs.startLocation,routes.legs.endLocation,routes.legs.distanceMeters,routes.legs.duration';
+
+// "123s" -> 123
+const seconds = (d: unknown) => {
+  const n = typeof d === 'string' ? parseFloat(d) : Number(d);
+  return Number.isFinite(n) ? Math.round(n) : 0;
+};
 
 // Lê a resposta do Google: ordem das paradas do bloco, coordenadas e a parte
 // "útil" da distância/tempo (sem a última perna, que é a volta à origem).
@@ -63,11 +70,18 @@ export const parseRouteResponse = (chunk: StopIn[], data: any) => {
     const ll = legs[i]?.endLocation?.latLng;
     if (ll && typeof ll.latitude === 'number' && typeof ll.longitude === 'number') coords[s.id] = { lat: ll.latitude, lng: ll.longitude };
   });
+  // Tempo e distância de carro até cada parada (para o horário previsto)
+  const legsById: Record<string, { s: number; m: number }> = {};
+  ordered.forEach((st, i) => {
+    if (legs[i]) legsById[st.id] = { s: seconds(legs[i].duration), m: Math.round(Number(legs[i].distanceMeters) || 0) };
+  });
+  const sl = legs[0]?.startLocation?.latLng;
+  const start: LatLng | null = sl && typeof sl.latitude === 'number' && typeof sl.longitude === 'number' ? { lat: sl.latitude, lng: sl.longitude } : null;
   // Distância sem a volta (última perna)
   const legMeters = legs.map(l => Number(l?.distanceMeters) || 0);
   const backMeters = legMeters.length === ordered.length + 1 ? legMeters[legMeters.length - 1] : 0;
   const meters = Math.max(0, (Number(route.distanceMeters) || 0) - backMeters);
-  return { ordered, coords, meters };
+  return { ordered, coords, meters, legs: legsById, start };
 };
 
 // Início do dia em São Paulo (para contar o limite de 3 por dia).

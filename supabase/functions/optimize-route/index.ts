@@ -77,6 +77,7 @@ Deno.serve(async (req) => {
 
     const orderedIds: string[] = fixedFirst ? [fixedFirst.id] : [];
     const coords: Record<string, LatLng> = {};
+    const legs: Record<string, { s: number; m: number }> = {};
     let meters = 0;
     let requests = 0;
     let origin: StopIn | LatLng = gps ?? fixedFirst!;
@@ -96,6 +97,12 @@ Deno.serve(async (req) => {
       const parsed = parseRouteResponse(chunk, data);
       parsed.ordered.forEach(s => orderedIds.push(s.id));
       Object.assign(coords, parsed.coords);
+      Object.assign(legs, parsed.legs);
+      // Sem GPS, a 1ª parada é o ponto de partida: as coordenadas dela vêm do início da 1ª perna.
+      if (fixedFirst && requests === 1) {
+        if (parsed.start && !coords[fixedFirst.id]) coords[fixedFirst.id] = parsed.start;
+        legs[fixedFirst.id] = { s: 0, m: 0 };
+      }
       meters += parsed.meters;
       const last = parsed.ordered[parsed.ordered.length - 1];
       origin = coords[last.id] ? { ...last, ...coords[last.id] } : last;
@@ -112,6 +119,7 @@ Deno.serve(async (req) => {
     return json({
       order: orderedIds,
       coords,
+      legs,
       distanceKm: Math.round(meters / 100) / 10,
       requests,
       remainingToday: Math.max(0, MAX_OPTIMIZATIONS_PER_DAY - usedToday - 1),

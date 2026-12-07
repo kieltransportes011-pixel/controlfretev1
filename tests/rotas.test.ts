@@ -183,3 +183,102 @@ test('ordenar: validação e início do dia em São Paulo', () => {
   assert.equal(O.MAX_OPTIMIZATIONS_PER_DAY, R.MAX_OPTIMIZATIONS_PER_DAY);
   assert.equal(O.MAX_ROUTE_STOPS, R.MAX_ROUTE_STOPS);
 });
+
+// ---------- Mapa, carro organizado e mesmo prédio ----------
+test('código do pacote na lista (sem confundir com "Brasil")', () => {
+  const list = R.parsePastedStops([
+    'Rua XV de Novembro, 980 BR2412345678',
+    'Av. Brasil, 1840 #47',
+    'Rua A, 5 - cód 99 - 2 pct',
+    'Rodovia BR-116, km 30',
+  ].join('\n'));
+  assert.deepEqual(list[0], { address: 'Rua XV de Novembro, 980', packages: 1, codes: ['BR2412345678'] });
+  assert.deepEqual(list[1], { address: 'Av. Brasil, 1840', packages: 1, codes: ['47'] });
+  assert.equal(list[2].packages, 2);
+  assert.deepEqual(list[2].codes, ['99']);
+  assert.equal(list[3].codes, undefined);
+});
+
+test('mesmo prédio vira uma parada com várias entregas', () => {
+  const items = R.parsePastedStops([
+    'Rua Augusta, 1500 apto 12 BR40',
+    'Rua Tiradentes, 402',
+    'Rua Augusta 1500 - apto 34 - 3 pct',
+    'rua augusta, 1500 - bloco B - deixar na portaria',
+  ].join('\n'));
+  const a = R.addStops(R.newRoute(), items, 10);
+  assert.equal(a.added, 2);
+  assert.equal(a.merged, 2);
+  const s = a.route.stops[0];
+  assert.equal(s.address, 'Rua Augusta, 1500');
+  assert.equal(s.units!.length, 3);
+  assert.deepEqual(s.units!.map(u => u.label), ['apto 12', 'apto 34', 'bloco B']);
+  assert.equal(s.packages, 5);
+  assert.deepEqual(s.codes, ['BR40']);
+  // Marca um apto, depois os outros
+  let r = R.toggleUnitDelivered(a.route, s.id, s.units![0].id);
+  assert.equal(r.stops[0].status, 'pending');
+  assert.equal(R.routeStats(r).deliveredPackages, 1);
+  r = R.markFailed(r, s.id, 'not_found');
+  assert.equal(R.routeStats(r).returnPackages, 4 + 1, 'só os pacotes não entregues voltam (+1 da outra parada)');
+  r = R.undoStop(r, s.id);
+  r = R.markDelivered(r, s.id);
+  assert.ok(r.stops[0].units!.every(u => u.delivered));
+  assert.equal(R.routeStats(r).deliveredPackages, 5);
+});
+
+test('buscar pacote pelo código ou pela rua, e ordem de carregamento', () => {
+  const items = Array.from({ length: 9 }, (_, i) => ({ address: `Rua ${String.fromCharCode(65 + i)}lfa, ${i + 1}`, packages: 1, codes: [`BR${40 + i}`] }));
+  let r = R.addStops(R.newRoute(), items, 75).route;
+  const plan = R.loadingPlan(r);
+  assert.deepEqual(plan.map(g => [g.zone, g.stops.map(x => x.position)]), [['front', [1, 2, 3]], ['middle', [4, 5, 6]], ['back', [7, 8, 9]]]);
+  const hit = R.findPackage(r, '47');
+  assert.equal(hit.length, 1);
+  assert.equal(hit[0].position, 8);
+  assert.equal(hit[0].zone, 'back');
+  assert.equal(R.findPackage(r, 'Clfa')[0].position, 3);
+  assert.equal(R.findPackage(r, '4').length, 0, 'muito curto');
+  r = R.markDelivered(r, r.stops[0].id);
+  assert.equal(R.loadingPlan(r)[0].stops[0].position, 2, 'entregues saem do plano');
+});
+
+test('previsão de horários: com o tempo do Ordenar e só com a média do dia', () => {
+  let r = R.addStops(R.newRoute('Shopee', new Date('2026-12-07T09:00:00')), mk(6), 75).route;
+  const ids = r.stops.map(s => s.id);
+  // Sem ordenar e sem média: não dá para prever
+  assert.equal(R.routeEstimate(r, new Date('2026-12-07T09:00:00')).finishAt, null);
+  const legs = Object.fromEntries(ids.map(id => [id, { s: 300, m: 2000 }])); // 5 min e 2 km cada
+  r = R.applyOrder(r, ids, {}, new Date('2026-12-07T09:00:00'), legs);
+  const now = new Date('2026-12-07T09:00:00');
+  const e = R.routeEstimate(r, now);
+  // 5 min de carro + 3 min parado por entrega
+  assert.equal(e.etaById[ids[0]].toISOString(), new Date('2026-12-07T09:05:00').toISOString());
+  assert.equal(e.etaById[ids[1]].toISOString(), new Date('2026-12-07T09:13:00').toISOString());
+  assert.equal(e.finishAt!.toISOString(), new Date('2026-12-07T09:48:00').toISOString());
+  assert.equal(e.remainingKm, 12);
+  // Média do dia: 3 entregas em 20 min = 10 min por entrega
+  r = R.markDelivered(r, ids[0], new Date('2026-12-07T09:10:00'));
+  r = R.markDelivered(r, ids[1], new Date('2026-12-07T09:20:00'));
+  r = R.markDelivered(r, ids[2], new Date('2026-12-07T09:30:00'));
+  const e2 = R.routeEstimate(r, new Date('2026-12-07T09:30:00'));
+  assert.equal(e2.perStopMin, 10);
+  // 5 min de carro + 5 min parado (10 de média - 5 de carro)
+  assert.equal(e2.finishAt!.toISOString(), new Date('2026-12-07T10:00:00').toISOString());
+});
+
+test('ordenar: tempo de carro até cada parada e ponto de partida', () => {
+  const chunk = [{ id: 'a', address: 'A' }, { id: 'b', address: 'B' }];
+  const data = { routes: [{
+    optimizedIntermediateWaypointIndex: [1, 0], distanceMeters: 5000,
+    legs: [
+      { startLocation: { latLng: { latitude: -23.1, longitude: -46.1 } }, endLocation: { latLng: { latitude: -23.2, longitude: -46.2 } }, distanceMeters: 1000, duration: '180s' },
+      { endLocation: { latLng: { latitude: -23.3, longitude: -46.3 } }, distanceMeters: 1500, duration: '240s' },
+      { distanceMeters: 2500, duration: '300s' },
+    ],
+  }] };
+  const p = O.parseRouteResponse(chunk, data);
+  assert.deepEqual(p.legs, { b: { s: 180, m: 1000 }, a: { s: 240, m: 1500 } });
+  assert.deepEqual(p.start, { lat: -23.1, lng: -46.1 });
+  assert.equal(p.meters, 2500);
+  assert.ok(O.FIELD_MASK.includes('routes.legs.duration'));
+});
