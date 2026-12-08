@@ -50,6 +50,8 @@ import {
   setProof,
   setStopContact,
   stopContact,
+  stopsSignature,
+  resolvedSince,
 } from '../utils/deliveryRoute';
 import { RouteSheet as Sheet, ContactSheet, ProofSheet, ProofThumb, ProofsListSheet, RouteSettingsSheet, sendWhatsApp } from './DeliveryProof';
 import { getProof, proofKey, pruneProofs, saveProof } from '../utils/proofStore';
@@ -155,6 +157,35 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
     const fresh = route.stops.find(s => s.status === 'delivered' && !before.has(s.id) && !s.proof);
     if (fresh) setProofStopId(fresh.id);
   }, [route]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Piloto automático: resolveu uma parada -> (depois do comprovante) abre o mapa na próxima.
+  const sigBefore = useRef<Record<string, string> | null>(null);
+  const [autoPending, setAutoPending] = useState(false);
+  const [autoGo, setAutoGo] = useState<null | { stopId: string; left: number; opened?: boolean }>(null);
+  const [finished, setFinished] = useState(false);
+  useEffect(() => {
+    const before = sigBefore.current;
+    sigBefore.current = stopsSignature(route);
+    if (!before || !routeSettings.autopilot || scanMode) return;
+    if (resolvedSince(before, route)) { setAutoPending(true); setAutoGo(null); }
+  }, [route]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!autoPending || proofStopId || !route) return;
+    setAutoPending(false);
+    const n = nextStop(route);
+    if (!n) { setFinished(true); return; }
+    setSelectedId(null);
+    setAutoGo({ stopId: n.id, left: routeSettings.autopilotDelay });
+  }, [autoPending, proofStopId, route]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!autoGo) return;
+    if (autoGo.opened) { const t = setTimeout(() => setAutoGo(null), 4000); return () => clearTimeout(t); }
+    const stop = route?.stops.find(s => s.id === autoGo.stopId);
+    if (!stop || stop.status !== 'pending') { setAutoGo(null); return; }
+    if (autoGo.left <= 0) { openNav(stop); setAutoGo({ ...autoGo, opened: true }); return; }
+    const t = setTimeout(() => setAutoGo(a => (a && !a.opened ? { ...a, left: a.left - 1 } : a)), 1000);
+    return () => clearTimeout(t);
+  }, [autoGo, route]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const limit = stopLimitFor(hasRoutesPlan);
   const [tickN, tick] = useState(0);
@@ -506,6 +537,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
                 <div className="bg-white/10 rounded-xl p-2.5"><span className="block text-[11px] text-slate-300">Não entregues</span><b>{stats.failedStops + stats.retryStops}</b></div>
               </div>
             )}
+            {routeSettings.autopilot && <button onClick={() => setSheet('prefs')} className="mt-3 inline-flex items-center gap-1.5 text-[11px] font-black tracking-[0.12em] text-emerald-300 bg-emerald-400/15 px-2.5 py-1 rounded-full" data-testid="piloto-ligado"><span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#4ade80]" /> PILOTO AUTOMÁTICO LIGADO</button>}
             {estimate?.finishAt && <p className="mt-2 text-[11px] text-slate-300">{stats.deliveredPackages} de {stats.totalPackages} pacotes · na rua há {formatDuration(stats.minutesOnStreet)}{stats.failedStops + stats.retryStops ? ` · ${stats.failedStops + stats.retryStops} não entregues` : ''}</p>}
           </div>
         )}
@@ -672,6 +704,41 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
         </Sheet>
       )}
 
+      {autoGo && (() => {
+        const s = route.stops.find(x => x.id === autoGo.stopId);
+        if (!s) return null;
+        const total = routeSettings.autopilotDelay || 1;
+        return (
+          <div className="fixed left-3 right-3 bottom-24 md:bottom-6 md:left-auto md:w-[420px] z-[75] bg-slate-900 text-white rounded-3xl p-5 shadow-2xl" data-testid="piloto-contagem">
+            <div className="flex items-center gap-4">
+              <div className="relative w-16 h-16 shrink-0">
+                <svg viewBox="0 0 64 64" className="w-16 h-16 -rotate-90"><circle cx="32" cy="32" r="28" fill="none" stroke="rgba(255,255,255,.15)" strokeWidth="6" /><circle cx="32" cy="32" r="28" fill="none" stroke="#4ade80" strokeWidth="6" strokeLinecap="round" strokeDasharray={176} strokeDashoffset={autoGo.opened ? 0 : 176 * (autoGo.left / total)} style={{ transition: 'stroke-dashoffset 1s linear' }} /></svg>
+                <span className="absolute inset-0 flex items-center justify-center text-2xl font-black">{autoGo.opened ? <Navigation className="w-6 h-6" /> : autoGo.left}</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[11px] font-black tracking-[0.14em] text-emerald-300">{autoGo.opened ? `ABRINDO O ${navApp === 'waze' ? 'WAZE' : 'GOOGLE MAPS'}` : 'INDO PARA A PRÓXIMA'}</p>
+                <p className="font-black text-lg leading-snug mt-0.5">Parada {positionOf(s.id)} · {s.address}</p>
+                <p className="text-sm text-slate-300">{autoGo.opened ? 'Se não abriu, toque em "Ir agora".' : `${s.area ? `${s.area.split(' - ')[0]} · ` : ''}${s.packages} ${s.packages === 1 ? 'pacote' : 'pacotes'}${typeof s.driveM === 'number' && s.driveM > 0 ? ` · ${String(Math.round(s.driveM / 100) / 10).replace('.', ',')} km` : ''}`}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 mt-4">
+              <button onClick={() => setAutoGo(null)} className="py-3.5 rounded-2xl bg-white/10 font-black" data-testid="piloto-cancelar">{autoGo.opened ? 'Fechar' : 'Cancelar'}</button>
+              <button onClick={() => { openNav(s); setAutoGo(null); }} className="py-3.5 rounded-2xl bg-blue-600 font-black flex items-center justify-center gap-1.5" data-testid="piloto-ir-agora"><Navigation className="w-5 h-5" /> Ir agora</button>
+            </div>
+          </div>
+        );
+      })()}
+      {finished && stats && (
+        <div className="fixed left-3 right-3 bottom-24 md:bottom-6 md:left-auto md:w-[420px] z-[75] bg-slate-900 text-white rounded-3xl p-5 shadow-2xl text-center" data-testid="piloto-fim">
+          <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto"><Check className="w-9 h-9" strokeWidth={3} /></div>
+          <p className="font-black text-xl mt-2">{stats.failedStops + stats.retryStops ? 'Rota terminada!' : 'Última entrega feita!'}</p>
+          <p className="text-sm text-slate-300 mt-1">{stats.deliveredStops} de {stats.totalStops} paradas · {stats.deliveredPackages} pacotes · {formatDuration(stats.minutesOnStreet)} na rua</p>
+          <div className="grid grid-cols-2 gap-2 mt-4">
+            <button onClick={() => setFinished(false)} className="py-3.5 rounded-2xl bg-white/10 font-black">Ver a rota</button>
+            <button onClick={() => { setFinished(false); setSheet('close'); }} className="py-3.5 rounded-2xl bg-emerald-600 font-black" data-testid="piloto-fechar-dia">Fechar o dia</button>
+          </div>
+        </div>
+      )}
       {sheet === 'prefs' && <RouteSettingsSheet settings={routeSettings} onChange={setRouteSettings} onOpenProofs={() => setSheet('proofs')} onClose={() => setSheet(null)} />}
       {sheet === 'proofs' && <ProofsListSheet onClose={() => setSheet(null)} />}
       {contactStop && (

@@ -165,6 +165,23 @@ export const RouteSettingsSheet: React.FC<{ settings: RouteSettings; onChange: (
   <RouteSheet onClose={onClose} testId="sheet-ajustes-rota">
     <h2 className="text-xl font-black text-slate-800 dark:text-white">Ajustes da rota</h2>
     <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="py-3.5">
+        <div className="flex items-center gap-3">
+          <div className="flex-1"><b className="block text-slate-800 dark:text-white">Piloto automático</b><span className="text-sm text-slate-500">Depois do "Entregue", o app já abre o Waze na próxima parada. Você não precisa tocar em "Ir".</span></div>
+          <Switch on={settings.autopilot} onClick={() => onChange({ ...settings, autopilot: !settings.autopilot })} testId="ajuste-piloto" />
+        </div>
+        {settings.autopilot && (
+          <>
+            <p className="mt-3 text-[11px] font-black uppercase tracking-widest text-slate-400">Antes de abrir o mapa, esperar</p>
+            <div className="flex bg-slate-100 dark:bg-slate-800 rounded-xl p-1 mt-2" data-testid="ajuste-piloto-espera">
+              {([[0, 'Na hora'], [5, '5 segundos'], [10, '10 segundos']] as [0 | 5 | 10, string][]).map(([v, l]) => (
+                <button key={v} onClick={() => onChange({ ...settings, autopilotDelay: v })} className={`flex-1 py-2 rounded-lg text-sm font-bold ${settings.autopilotDelay === v ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}>{l}</button>
+              ))}
+            </div>
+            <p className="text-xs text-slate-500 mt-1.5">Os segundos servem para você cancelar se ainda for fazer alguma coisa na parada.</p>
+          </>
+        )}
+      </div>
       <div className="flex items-center gap-3 py-3.5">
         <div className="flex-1"><b className="block text-slate-800 dark:text-white">Pedir foto ao marcar entregue</b><span className="text-sm text-slate-500">Abre a câmera depois do "Entregue". Dá para pular.</span></div>
         <Switch on={settings.askPhoto} onClick={() => onChange({ ...settings, askPhoto: !settings.askPhoto })} testId="ajuste-foto" />
