@@ -13,7 +13,6 @@ import {
   DeliverScanResult,
   allCodes,
   assignCode,
-  fullAddress,
   loadProgress,
   markDelivered,
   markLoaded,
@@ -42,8 +41,7 @@ type Result =
   | { type: 'deliver'; res: DeliverScanResult; code: string }
   | { type: 'unknown'; code: string }
   | { type: 'choose'; code: string }
-  | { type: 'new'; code: string }
-  | { type: 'added'; match: CodeMatch; code: string; existed: boolean };
+  | { type: 'new'; code: string };
 
 const ZONE_BG: Record<string, string> = { front: 'bg-emerald-600', middle: 'bg-blue-600', back: 'bg-violet-600' };
 const FORMATS = ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'itf', 'codabar', 'qr_code', 'data_matrix', 'upc_a'];
@@ -93,11 +91,6 @@ export const PackageScanner: React.FC<Props> = ({ route, setRoute, initialMode, 
     last.current = { code, t: now };
     beep();
     const { route: r, mode: m, deliverId: dId } = state.current;
-    if (m === 'add') {
-      const match = matchCode(r, code);
-      setResult(match ? { type: 'added', match, code, existed: true } : { type: 'new', code });
-      return;
-    }
     if (m === 'load') {
       const match = matchCode(r, code);
       if (!match) { setResult({ type: 'unknown', code }); return; }
@@ -208,7 +201,6 @@ export const PackageScanner: React.FC<Props> = ({ route, setRoute, initialMode, 
     const after = mode === 'load' ? markLoaded(r, code).route : r;
     if (after !== r) setRoute(after);
     const match = matchCode(after, code);
-    if (mode === 'add') { setResult(match ? { type: 'added', match, code, existed: false } : null); return; }
     setResult(match ? (mode === 'load' ? { type: 'load', match, already: false, code } : { type: 'find', match, code }) : null);
   };
 
@@ -224,25 +216,6 @@ export const PackageScanner: React.FC<Props> = ({ route, setRoute, initialMode, 
   const card = 'absolute left-3 right-3 bottom-4 z-20 bg-white dark:bg-slate-900 text-slate-800 dark:text-white rounded-3xl p-5 shadow-2xl max-h-[62vh] overflow-y-auto';
 
   const renderResult = () => {
-    if (!result && mode === 'add') return (
-      <div className={card} data-testid="bipar-resultado">
-        <p className="font-black text-lg">Montar a rota bipando</p>
-        <p className="text-sm text-slate-500 mt-1">Bipe a etiqueta e digite o endereço dela. Depois é só bipar o próximo.</p>
-        <p className="mt-3 text-sm font-bold text-slate-700 dark:text-slate-200" data-testid="bipar-total-paradas">{route.stops.length} {route.stops.length === 1 ? 'parada' : 'paradas'} na rota</p>
-      </div>
-    );
-    if (result?.type === 'added') {
-      const { match, existed } = result;
-      return (
-        <div className={card} data-testid="bipar-resultado">
-          <p className={`text-xs font-black ${existed ? 'text-amber-600' : 'text-emerald-600'}`}>{existed ? 'ESSE PACOTE JÁ ESTÁ NA ROTA' : '✓ ADICIONADO'}</p>
-          <p className="font-black text-lg mt-1">Parada {match.position}{match.unit ? ` · ${match.unit.label}` : ''}</p>
-          <p className="text-sm text-slate-500">{fullAddress(match.stop)}</p>
-          <p className="mt-3 text-sm font-bold text-slate-700 dark:text-slate-200" data-testid="bipar-total-paradas">{route.stops.length} {route.stops.length === 1 ? 'parada' : 'paradas'} na rota · bipe o próximo pacote</p>
-          <button onClick={onClose} className="mt-3 w-full py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 font-black" data-testid="bipar-concluir">Terminei de bipar</button>
-        </div>
-      );
-    }
     if (!result) {
       if (mode === 'load') return (
         <div className={card} data-testid="bipar-resultado">
@@ -374,10 +347,10 @@ export const PackageScanner: React.FC<Props> = ({ route, setRoute, initialMode, 
     // new
     return (
       <div className={card} data-testid="bipar-nova-parada">
-        <p className="font-black text-lg">{mode === 'add' ? 'Endereço do pacote' : 'Parada nova para'} <span className="font-mono">{result.code}</span></p>
+        <p className="font-black text-lg">Parada nova para <span className="font-mono">{result.code}</span></p>
         <input autoFocus value={newAddress} onChange={e => setNewAddress(e.target.value)} placeholder="Endereço da etiqueta (rua, número, bairro)" className="mt-3 w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" data-testid="bipar-novo-endereco" />
         <div className="grid grid-cols-2 gap-2 mt-3">
-          <button onClick={() => { setNewAddress(''); setResult(mode === 'add' ? null : { type: 'unknown', code: result.code }); }} className="py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 font-black" data-testid="bipar-voltar-nova">{mode === 'add' ? 'Pular' : 'Voltar'}</button>
+          <button onClick={() => setResult({ type: 'unknown', code: result.code })} className="py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 font-black">Voltar</button>
           <button disabled={newAddress.trim().length < 4} onClick={() => addNew(result.code)} className="py-3 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black disabled:opacity-40" data-testid="bipar-adicionar">Adicionar</button>
         </div>
       </div>
@@ -443,8 +416,8 @@ export const PackageScanner: React.FC<Props> = ({ route, setRoute, initialMode, 
       <div className="absolute top-0 inset-x-0 p-4 flex items-center gap-2 z-10">
         <button onClick={onClose} className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center shrink-0" aria-label="Fechar" data-testid="bipar-fechar"><X className="w-5 h-5" /></button>
         <div className="flex-1 flex bg-white/15 rounded-xl p-1">
-          {([['add', 'Montar'], ['load', 'Carregar'], ['find', 'Achar'], ['deliver', 'Entregar']] as [ScanMode, string][]).map(([m, l]) => (
-            <button key={m} onClick={() => { setMode(m); setResult(null); last.current = { code: '', t: 0 }; if (m === 'deliver' && !deliverId) setDeliverId(nextStop(route)?.id); }} className={`flex-1 py-2 rounded-lg text-[13px] font-black ${mode === m ? 'bg-white text-slate-900' : 'text-slate-200'}`} data-testid={`bipar-modo-${m}`}>{l}</button>
+          {([['load', 'Carregar'], ['find', 'Achar'], ['deliver', 'Entregar']] as [ScanMode, string][]).map(([m, l]) => (
+            <button key={m} onClick={() => { setMode(m); setResult(null); last.current = { code: '', t: 0 }; if (m === 'deliver' && !deliverId) setDeliverId(nextStop(route)?.id); }} className={`flex-1 py-2 rounded-lg text-sm font-black ${mode === m ? 'bg-white text-slate-900' : 'text-slate-200'}`} data-testid={`bipar-modo-${m}`}>{l}</button>
           ))}
         </div>
         <button onClick={() => setTyping(true)} className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center shrink-0" aria-label="Digitar código" data-testid="bipar-digitar"><Keyboard className="w-5 h-5" /></button>

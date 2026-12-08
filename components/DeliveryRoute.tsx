@@ -446,11 +446,8 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center">
             <Package className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="font-bold text-slate-700 dark:text-slate-200">Nenhuma parada ainda</p>
-            <p className="text-sm text-slate-500 mt-1">Cole a lista de endereços, digite um por um ou bipe os pacotes.</p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <button onClick={() => setSheet('add')} className="px-5 py-3 rounded-xl bg-brand dark:bg-blue-600 text-white font-black">Adicionar paradas</button>
-              <button onClick={() => setScanMode('add')} className="px-5 py-3 rounded-xl bg-slate-900 dark:bg-slate-700 text-white font-black flex items-center gap-1.5" data-testid="botao-bipar-montar"><ScanBarcode className="w-5 h-5" /> Bipar pacotes</button>
-            </div>
+            <p className="text-sm text-slate-500 mt-1">Cole a lista de endereços ou digite um por um.</p>
+            <button onClick={() => setSheet('add')} className="mt-4 px-5 py-3 rounded-xl bg-brand dark:bg-blue-600 text-white font-black">Adicionar paradas</button>
           </div>
         ) : (<>
           {hasMap && (
@@ -566,7 +563,6 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
           <div className="flex bg-slate-100 dark:bg-slate-800 rounded-xl p-1 mt-4">
             <button onClick={() => setAddMode('paste')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${addMode === 'paste' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}><ClipboardPaste className="w-4 h-4" /> Colar lista</button>
             <button onClick={() => setAddMode('type')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${addMode === 'type' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}><Keyboard className="w-4 h-4" /> Digitar</button>
-            <button onClick={() => { setSheet(null); setScanMode('add'); }} className="flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 text-slate-500" data-testid="adicionar-bipar"><ScanBarcode className="w-4 h-4" /> Bipar</button>
           </div>
           {addMode === 'paste' ? (
             <>
