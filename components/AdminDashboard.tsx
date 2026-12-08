@@ -8,13 +8,13 @@ import {
     TrendingUp, TrendingDown, BarChart3, Terminal, Cpu,
     Crosshair, Signal, Handshake, Star, Sparkles, RefreshCw, Ticket
 } from 'lucide-react';
-import { SupportTicket, AdminLog, PlatformNotice, Partner, PartnerOffer, PartnerLead } from '../types';
+import { SupportTicket, AdminLog, PlatformNotice, Partner, PartnerOffer, PartnerLead, PartnerApplication } from '../types';
 import { formatCurrency } from '../utils';
 import { isBlackFridayActive } from '../utils/blackFriday';
 import { FREE_MONTHLY_FREIGHTS } from '../utils/freePlan';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmContext';
-import { isOfferExpired, formatWhatsapp, normalizeWhatsapp } from '../utils/partners';
+import { isOfferExpired, formatWhatsapp, normalizeWhatsapp, PARTNER_CATEGORIES } from '../utils/partners';
 import { AdminCoupons } from './AdminCoupons';
 
 interface AdminDashboardProps {
@@ -39,7 +39,14 @@ interface AdminStats {
 }
 
 type TabView = 'SALES' | 'USERS' | 'SUPPORT' | 'LOGS' | 'NOTICES' | 'REFERRALS' | 'REVENUE' | 'PARTNERS' | 'COUPONS';
-type PartnersSubTab = 'PARTNERS' | 'OFFERS' | 'LEADS';
+type PartnersSubTab = 'PARTNERS' | 'OFFERS' | 'LEADS' | 'APPLICATIONS';
+
+const APPLICATION_STATUS_LABELS: Record<string, string> = {
+    novo: 'Novo',
+    em_conversa: 'Em conversa',
+    aprovado: 'Virou parceiro',
+    recusado: 'Recusado',
+};
 
 const LEAD_STATUS_LABELS: Record<string, string> = {
     novo: 'Novo',
@@ -48,7 +55,7 @@ const LEAD_STATUS_LABELS: Record<string, string> = {
     descartado: 'Descartado',
 };
 
-const PARTNER_CATEGORY_OPTIONS = ['Pneus', 'Peças', 'Combustível', 'Alimentação', 'Hospedagem', 'Oficina Mecânica', 'Documentação', 'Outros'];
+const PARTNER_CATEGORY_OPTIONS = PARTNER_CATEGORIES;
 
 type UserFilter = 'all' | 'pro' | 'expiring' | 'expired' | 'free' | 'banned';
 const USER_FILTER_LABELS: Record<UserFilter, string> = {
@@ -166,6 +173,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
     const [isSavingOffer, setIsSavingOffer] = useState(false);
     const [editingLead, setEditingLead] = useState<PartnerLead | null>(null);
     const [isSavingLead, setIsSavingLead] = useState(false);
+    // Pedidos da página pública "Seja um parceiro".
+    const [applications, setApplications] = useState<PartnerApplication[] | null>(null);
+    const [editingApplication, setEditingApplication] = useState<PartnerApplication | null>(null);
+    const [isSavingApplication, setIsSavingApplication] = useState(false);
+    // Pedido que originou o parceiro que está sendo criado (para marcar "Virou parceiro").
+    const [applicationForPartner, setApplicationForPartner] = useState<string | null>(null);
     const [isReprocessingPayments, setIsReprocessingPayments] = useState(false);
     // Dados extras para a aba Vendas e o push segmentado (só leitura).
     const [profileExtras, setProfileExtras] = useState<Map<string, { trial_end?: string | null; last_login?: string | null }>>(new Map());
@@ -301,6 +314,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
         setPartners(partnersData);
         setPartnerOffers(partnerOffersData);
         setPartnerLeads(partnerLeadsData);
+
+        // Pedidos "Seja um parceiro": em silêncio, porque a tabela pode ainda não existir.
+        try {
+            const { data: appsData, error: appsError } = await supabase
+                .from('partner_applications').select('*').order('created_at', { ascending: false }).limit(200);
+            setApplications(appsError ? null : (appsData || []));
+        } catch {
+            setApplications(null);
+        }
 
         // Dados extras (só leitura): fim do teste, último acesso, telefone,
         // fretes do mês e pushes agendados. Se algum falhar, o resto do painel segue.
@@ -471,6 +493,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                 category: editingPartner.category || 'Outros',
                 description: editingPartner.description || null,
                 logo_url: editingPartner.logo_url || null,
+                cover_image_url: editingPartner.cover_image_url || null,
                 whatsapp_phone: editingPartner.whatsapp_phone || null,
                 website_url: editingPartner.website_url || null,
                 city: editingPartner.city || null,
@@ -483,9 +506,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                 const { error } = await supabase.from('partners').update(payload).eq('id', editingPartner.id);
                 if (error) throw error;
             } else {
-                const { error } = await supabase.from('partners').insert([payload]);
+                const { data: created, error } = await supabase.from('partners').insert([payload]).select('id').single();
                 if (error) throw error;
+                if (applicationForPartner && created?.id) {
+                    await supabase.from('partner_applications').update({
+                        status: 'aprovado', partner_id: created.id, updated_at: new Date().toISOString(),
+                    }).eq('id', applicationForPartner);
+                }
             }
+            setApplicationForPartner(null);
             await fetchDashboardData();
             setEditingPartner(null);
             toastSuccess('Parceiro salvo com sucesso.');
@@ -497,7 +526,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
         }
     };
 
-    const handleSaveOffer = async () => {
+    const handleSaveOffer = async (announce = false) => {
         if (!editingOffer || !editingOffer.title?.trim() || !editingOffer.partner_id) return;
         setIsSavingOffer(true);
         try {
@@ -518,8 +547,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                 if (error) throw error;
             }
             await fetchDashboardData();
+            const saved = editingOffer;
             setEditingOffer(null);
             toastSuccess('Oferta salva com sucesso.');
+            if (announce) {
+                // Preenche o Push Manual; o envio continua sendo um clique seu.
+                const partner = partnerLookup.get(saved.partner_id!);
+                setBroadcastTitle(`Novo benefício: ${partner?.name || 'Control Frete Parceiros'}`.slice(0, 80));
+                setBroadcastBody(`${saved.title}. Abra Parceiros no app e peça o seu.`.slice(0, 180));
+                openPushFor('all');
+            }
         } catch (e: any) {
             console.error(e);
             toastError(`Erro ao salvar oferta: ${e.message}`);
@@ -581,6 +618,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
         } finally {
             setIsSavingLead(false);
         }
+    };
+
+    const handleSaveApplication = async () => {
+        if (!editingApplication) return;
+        setIsSavingApplication(true);
+        try {
+            const { error } = await supabase.from('partner_applications').update({
+                status: editingApplication.status,
+                admin_notes: editingApplication.admin_notes || null,
+                updated_at: new Date().toISOString(),
+            }).eq('id', editingApplication.id);
+            if (error) throw error;
+            await fetchDashboardData();
+            setEditingApplication(null);
+            toastSuccess('Pedido atualizado.');
+        } catch (e: any) {
+            console.error(e);
+            toastError(`Erro ao atualizar pedido: ${e.message}`);
+        } finally {
+            setIsSavingApplication(false);
+        }
+    };
+
+    const handleApplicationWhatsapp = (app: PartnerApplication) => {
+        const first = app.contact_name.split(' ')[0];
+        const message = `Olá, ${first}! Aqui é do Control Frete. Recebemos o pedido da ${app.company_name} para ser parceiro. Podemos conversar sobre o benefício para os motoristas?`;
+        window.open(`https://wa.me/${normalizeWhatsapp(app.whatsapp)}?text=${encodeURIComponent(message)}`, '_blank');
+    };
+
+    const handleApplicationToPartner = (app: PartnerApplication) => {
+        setApplicationForPartner(app.id);
+        setEditingApplication(null);
+        setPartnersSubTab('PARTNERS');
+        setEditingPartner({
+            name: app.company_name,
+            category: app.category || 'Outros',
+            whatsapp_phone: normalizeWhatsapp(app.whatsapp),
+            city: app.city || '',
+            state: app.state || '',
+            description: app.offer_idea ? `Benefício combinado: ${app.offer_idea}` : '',
+            is_active: true,
+            is_featured: false,
+        });
     };
 
     const handleSendBroadcastPush = async () => {
@@ -1369,6 +1449,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                                     { id: 'PARTNERS' as const, label: 'Parceiros' },
                                     { id: 'OFFERS' as const, label: 'Ofertas' },
                                     { id: 'LEADS' as const, label: 'Leads' },
+                                    { id: 'APPLICATIONS' as const, label: `Pedidos de parceria${applications?.some(a => a.status === 'novo') ? ` (${applications.filter(a => a.status === 'novo').length})` : ''}` },
                                 ]).map(t => (
                                     <button
                                         key={t.id}
@@ -1413,7 +1494,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                                                             {partner.name}
                                                             {partner.is_featured && <Star className="w-3 h-3 text-amber-400 fill-current shrink-0" />}
                                                         </div>
-                                                        <div className="text-[10px] text-slate-500">{partner.category}</div>
+                                                        <div className="text-[10px] text-slate-500">
+                                                            {partner.category}
+                                                            {(() => {
+                                                                const ls = partnerLeads.filter(l => l.partner_id === partner.id);
+                                                                const done = ls.filter(l => l.status === 'convertido').length;
+                                                                const offersOn = partnerOffers.filter(o => o.partner_id === partner.id && o.is_active && !isOfferExpired(o.valid_until)).length;
+                                                                return ` • ${offersOn} ${offersOn === 1 ? 'oferta ativa' : 'ofertas ativas'} • ${ls.length} ${ls.length === 1 ? 'pedido' : 'pedidos'} • ${done} ${done === 1 ? 'convertido' : 'convertidos'}`;
+                                                            })()}
+                                                        </div>
                                                     </div>
                                                 </div>
                                                 <span className={`text-[10px] font-bold px-2 py-1 border rounded-sm shrink-0 ${partner.is_active ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-white/5 text-slate-400 border-white/10'}`}>
@@ -1508,6 +1597,55 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                                             Nenhum lead registrado ainda.
                                         </div>
                                     )}
+                                </div>
+                            )}
+
+                            {partnersSubTab === 'APPLICATIONS' && (
+                                <div className="space-y-3">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#12283F] border border-white/10 rounded-md px-4 py-3">
+                                        <p className="text-xs text-slate-400">
+                                            Link para mandar às empresas: <span className="text-white font-bold">controlfrete.com.br/seja-parceiro</span>
+                                        </p>
+                                        <button
+                                            onClick={() => { navigator.clipboard?.writeText('https://www.controlfrete.com.br/seja-parceiro'); toastSuccess('Link copiado.'); }}
+                                            className="text-[10px] uppercase font-bold text-blue-400 border border-blue-500/30 px-3 py-1.5 rounded-md hover:bg-blue-500/10 shrink-0"
+                                        >
+                                            Copiar link
+                                        </button>
+                                    </div>
+                                    <div className="border border-white/10 rounded-md overflow-hidden bg-[#12283F] divide-y divide-white/5">
+                                        {applications === null ? (
+                                            <div className="px-6 py-16 text-center text-slate-500 text-xs uppercase tracking-widest">
+                                                Os pedidos aparecem aqui depois que a tabela de pedidos for criada no banco.
+                                            </div>
+                                        ) : applications.length === 0 ? (
+                                            <div className="px-6 py-16 text-center text-slate-500 text-xs uppercase tracking-widest">
+                                                Nenhum pedido de parceria ainda.
+                                            </div>
+                                        ) : applications.map(app => (
+                                            <div
+                                                key={app.id}
+                                                className="px-6 py-4 flex items-center justify-between hover:bg-white/5 transition-colors cursor-pointer gap-3"
+                                                onClick={() => setEditingApplication(app)}
+                                            >
+                                                <div className="min-w-0">
+                                                    <div className="text-white text-sm font-bold truncate">{app.company_name}</div>
+                                                    <div className="text-[10px] text-slate-500">
+                                                        {app.category}
+                                                        {app.city || app.state ? ` • ${[app.city, app.state].filter(Boolean).join(' - ')}` : ''}
+                                                        {` • ${formatWhatsapp(app.whatsapp)} • ${formatDate(app.created_at)}`}
+                                                    </div>
+                                                </div>
+                                                <span className={`text-[9px] font-bold px-2 py-1 border uppercase rounded-sm shrink-0 ${app.status === 'aprovado' ? 'bg-green-500/10 text-green-400 border-green-500/20' :
+                                                    app.status === 'recusado' ? 'bg-white/5 text-slate-400 border-white/10' :
+                                                        app.status === 'em_conversa' ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' :
+                                                            'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                                    }`}>
+                                                    {APPLICATION_STATUS_LABELS[app.status] || app.status}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -1819,13 +1957,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                                 value={editingPartner.description || ''}
                                 onChange={e => setEditingPartner({ ...editingPartner, description: e.target.value })}
                             />
-                            <input
-                                type="text"
-                                className="w-full bg-[#0B1F33] border border-white/10 p-3 text-sm text-white outline-none focus:border-blue-500 rounded-md"
-                                placeholder="URL do logo"
-                                value={editingPartner.logo_url || ''}
-                                onChange={e => setEditingPartner({ ...editingPartner, logo_url: e.target.value })}
-                            />
+                            <div className="flex gap-3 items-center">
+                                <div className="w-12 h-12 rounded-md bg-white/10 overflow-hidden shrink-0 flex items-center justify-center">
+                                    {editingPartner.logo_url ? <img src={editingPartner.logo_url} alt="" className="w-full h-full object-cover" /> : <Handshake className="w-5 h-5 text-slate-500" />}
+                                </div>
+                                <input
+                                    type="text"
+                                    className="flex-1 bg-[#0B1F33] border border-white/10 p-3 text-sm text-white outline-none focus:border-blue-500 rounded-md"
+                                    placeholder="Link do logo"
+                                    value={editingPartner.logo_url || ''}
+                                    onChange={e => setEditingPartner({ ...editingPartner, logo_url: e.target.value })}
+                                />
+                            </div>
+                            <div>
+                                <input
+                                    type="text"
+                                    className="w-full bg-[#0B1F33] border border-white/10 p-3 text-sm text-white outline-none focus:border-blue-500 rounded-md"
+                                    placeholder="Link da foto de capa (opcional)"
+                                    value={editingPartner.cover_image_url || ''}
+                                    onChange={e => setEditingPartner({ ...editingPartner, cover_image_url: e.target.value })}
+                                />
+                                <p className="text-[10px] text-slate-500 mt-1">Foto larga (da fachada ou do serviço). Aparece no topo da página do parceiro e nos Destaques.</p>
+                                {editingPartner.cover_image_url && (
+                                    <img src={editingPartner.cover_image_url} alt="" className="mt-2 w-full h-24 object-cover rounded-md border border-white/10" />
+                                )}
+                            </div>
                             <input
                                 type="text"
                                 className="w-full bg-[#0B1F33] border border-white/10 p-3 text-sm text-white outline-none focus:border-blue-500 rounded-md"
@@ -1878,7 +2034,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                                 </label>
                             </div>
                             <div className="flex justify-end gap-2 mt-4">
-                                <button onClick={() => setEditingPartner(null)} className="px-4 py-2 text-xs uppercase font-bold text-slate-400 hover:text-white">Cancelar</button>
+                                <button onClick={() => { setEditingPartner(null); setApplicationForPartner(null); }} className="px-4 py-2 text-xs uppercase font-bold text-slate-400 hover:text-white">Cancelar</button>
                                 <button onClick={handleSavePartner} disabled={isSavingPartner} className="px-4 py-2 bg-blue-600 text-white text-xs uppercase font-bold hover:bg-blue-500 rounded-md disabled:opacity-50">
                                     {isSavingPartner ? 'Salvando...' : 'Salvar Parceiro'}
                                 </button>
@@ -1943,8 +2099,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                             </label>
                             <div className="flex justify-end gap-2 mt-4">
                                 <button onClick={() => setEditingOffer(null)} className="px-4 py-2 text-xs uppercase font-bold text-slate-400 hover:text-white">Cancelar</button>
-                                <button onClick={handleSaveOffer} disabled={isSavingOffer || !editingOffer.partner_id} className="px-4 py-2 bg-blue-600 text-white text-xs uppercase font-bold hover:bg-blue-500 rounded-md disabled:opacity-50">
+                                {!editingOffer.id && (
+                                    <button onClick={() => handleSaveOffer(true)} disabled={isSavingOffer || !editingOffer.partner_id} title="Salva e abre o Push Manual já preenchido. O envio continua sendo um clique seu." className="px-4 py-2 border border-blue-500/40 text-blue-300 text-xs uppercase font-bold hover:bg-blue-500/10 rounded-md disabled:opacity-50">
+                                        Salvar e avisar por push
+                                    </button>
+                                )}
+                                <button onClick={() => handleSaveOffer()} disabled={isSavingOffer || !editingOffer.partner_id} className="px-4 py-2 bg-blue-600 text-white text-xs uppercase font-bold hover:bg-blue-500 rounded-md disabled:opacity-50">
                                     {isSavingOffer ? 'Salvando...' : 'Salvar Oferta'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* PARTNER APPLICATION */}
+            {editingApplication && (
+                <div className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-[#0F273F] border border-white/10 w-full max-w-lg p-4 md:p-6 shadow-2xl rounded-lg max-h-[90vh] overflow-y-auto">
+                        <h3 className="text-white font-bold mb-4 flex items-center gap-2">
+                            <Handshake className="w-4 h-4 text-blue-400" /> Pedido de parceria
+                        </h3>
+                        <div className="space-y-2 text-xs text-white">
+                            <div><span className="text-slate-500">Empresa:</span> {editingApplication.company_name}</div>
+                            <div><span className="text-slate-500">Contato:</span> {editingApplication.contact_name}</div>
+                            <div><span className="text-slate-500">WhatsApp:</span> {formatWhatsapp(editingApplication.whatsapp)}</div>
+                            <div><span className="text-slate-500">Tipo:</span> {editingApplication.category}</div>
+                            <div><span className="text-slate-500">Local:</span> {[editingApplication.city, editingApplication.state].filter(Boolean).join(' - ') || '—'}</div>
+                            <div><span className="text-slate-500">Benefício que sugeriu:</span> {editingApplication.offer_idea || '—'}</div>
+                            <div><span className="text-slate-500">Data:</span> {formatDate(editingApplication.created_at)}</div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
+                            <button onClick={() => handleApplicationWhatsapp(editingApplication)} className="px-3 py-2 bg-green-600 text-white text-xs uppercase font-bold hover:bg-green-500 rounded-md">
+                                Chamar no WhatsApp
+                            </button>
+                            <button
+                                onClick={() => handleApplicationToPartner(editingApplication)}
+                                disabled={!!editingApplication.partner_id}
+                                title={editingApplication.partner_id ? 'Este pedido já virou parceiro' : 'Abre o cadastro de parceiro já preenchido'}
+                                className="px-3 py-2 bg-blue-600 text-white text-xs uppercase font-bold hover:bg-blue-500 rounded-md disabled:opacity-40"
+                            >
+                                Criar parceiro
+                            </button>
+                        </div>
+                        <div className="space-y-3 mt-4">
+                            <select
+                                className="w-full bg-[#0B1F33] border border-white/10 p-3 text-sm text-white outline-none focus:border-blue-500 rounded-md"
+                                value={editingApplication.status}
+                                onChange={e => setEditingApplication({ ...editingApplication, status: e.target.value as PartnerApplication['status'] })}
+                            >
+                                {Object.entries(APPLICATION_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                            </select>
+                            <textarea
+                                className="w-full h-20 bg-[#0B1F33] border border-white/10 p-3 text-xs text-white outline-none focus:border-blue-500 rounded-md"
+                                placeholder="Anotações (o que foi combinado)"
+                                value={editingApplication.admin_notes || ''}
+                                onChange={e => setEditingApplication({ ...editingApplication, admin_notes: e.target.value })}
+                            />
+                            <div className="flex justify-end gap-2">
+                                <button onClick={() => setEditingApplication(null)} className="px-4 py-2 text-xs uppercase font-bold text-slate-400 hover:text-white">Fechar</button>
+                                <button onClick={handleSaveApplication} disabled={isSavingApplication} className="px-4 py-2 bg-blue-600 text-white text-xs uppercase font-bold hover:bg-blue-500 rounded-md disabled:opacity-50">
+                                    {isSavingApplication ? 'Salvando...' : 'Salvar'}
                                 </button>
                             </div>
                         </div>

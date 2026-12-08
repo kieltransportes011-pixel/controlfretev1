@@ -44,6 +44,8 @@ import { getRenewalState } from '../utils/proRenewal';
 import { PushOptInCard } from './PushOptInCard';
 import { CheckoutRecoveryCard } from './CheckoutRecoveryCard';
 import { RouteEntryCard } from './RouteEntryCard';
+import { NewPartnerOfferCard, useNewPartnerOffers } from './NewPartnerOfferCard';
+import { partnersV2Enabled } from '../utils/partners';
 import type { PushPermission } from '../hooks/usePushNotifications';
 
 interface DashboardProps {
@@ -277,7 +279,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
   const calc: Shortcut = { key: 'calc', label: 'Calculadora', icon: '/assets/dashboard-icons/icon-lucro.webp', onClick: onOpenCalculator };
   const clientes: Shortcut = { key: 'clientes', label: 'Clientes', icon: '/assets/dashboard-icons/icon-clientes.webp', onClick: onViewClients };
   const contas: Shortcut = { key: 'contas', label: 'Contas', icon: '/assets/dashboard-icons/icon-contas.webp', onClick: onViewFinancial };
-  const parceiros: Shortcut = { key: 'parceiros', label: 'Parceiros', icon: '/assets/dashboard-icons/icon-parceiros.webp', onClick: onViewPartners };
+  const newPartnerOffers = useNewPartnerOffers(user.id, partnersV2Enabled(user.role));
+  const parceiros: Shortcut = { key: 'parceiros', label: 'Parceiros', icon: '/assets/dashboard-icons/icon-parceiros.webp', onClick: onViewPartners, badge: newPartnerOffers.items.length };
   const shortcuts: Shortcut[] = isActive
     ? [calc,
       { key: 'frota', label: 'Caminhões', icon: '/assets/dashboard-icons/icon-caminhoes.webp', onClick: onViewFleet },
@@ -353,6 +356,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
             onAddExpense={onAddExpense}
           />
           {onActivatePush && <PushOptInCard permission={pushPermission} freightCount={freights.length} onActivate={onActivatePush} />}
+          <NewPartnerOfferCard items={newPartnerOffers.items} onDismiss={newPartnerOffers.dismissAll} onOpen={onViewPartners} />
           {isTrial && trialDaysRemaining > 3 && trialBanner()}
         </AlertSlot>
   );
