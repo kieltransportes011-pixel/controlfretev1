@@ -8,6 +8,7 @@ import { Mail, Lock, User as UserIcon, Eye, EyeOff, FileText, ArrowRight, Loader
 import { PENDING_COUPON_KEY, normalizeCouponCode } from '../utils/proCoupons';
 import { supabase } from '../supabase';
 import { useToast } from '../contexts/ToastContext';
+import { brandLogo } from '../utils/christmasLogo';
 
 interface AuthProps {
   onLogin: (user: User) => void;
@@ -486,7 +487,7 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onBack, initialView = 'LOGI
 
         {isLogin ? (
           <div className="flex flex-col items-center text-center mt-6 mb-7" data-testid="logo-login">
-            <img src="/logo-official.png" alt="Control Frete" className="w-32 h-32 object-contain drop-shadow-sm" />
+            <img src={brandLogo('/logo-official.png')} alt="Control Frete" className="w-32 h-32 object-contain drop-shadow-sm" />
             <p className="mt-3 text-[15px] font-bold text-slate-600 dark:text-slate-300 leading-snug">
               Seus fretes, gastos e lucro<br />organizados no celular.
             </p>
@@ -495,7 +496,7 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onBack, initialView = 'LOGI
           <div className="mt-2">
             {backBtn('LOGIN', 'Entrar')}
             <div className="flex items-center gap-3 mb-6">
-              <img src="/logo-official.png" alt="" className="w-16 h-16 object-contain shrink-0" />
+              <img src={brandLogo('/logo-official.png')} alt="" className="w-16 h-16 object-contain shrink-0" />
               <div>
                 <h1 className="text-2xl font-black text-slate-900 dark:text-white leading-tight">Criar conta grátis</h1>
                 <p className="text-sm font-semibold text-slate-500 dark:text-slate-400">Leva menos de 1 minuto.</p>
@@ -506,7 +507,7 @@ export const Auth: React.FC<AuthProps> = ({ onLogin, onBack, initialView = 'LOGI
           <div className="mt-2 mb-6">
             {view === 'FORGOT_PASSWORD' && backBtn('LOGIN', 'Entrar')}
             <div className="flex justify-center">
-              <img src="/logo-official.png" alt="Control Frete" className="w-20 h-20 object-contain" />
+              <img src={brandLogo('/logo-official.png')} alt="Control Frete" className="w-20 h-20 object-contain" />
             </div>
           </div>
         )}

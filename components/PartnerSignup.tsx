@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle, Handshake, Loader2, MapPin, MessageCircle, Sparkles, Truck, Users } from 'lucide-react';
 import { supabase } from '../supabase';
 import { isValidWhatsapp, normalizeWhatsapp, PARTNER_CATEGORIES, UFS } from '../utils/partners';
+import { brandLogo } from '../utils/christmasLogo';
 
 // Página pública "Seja um parceiro" (/seja-parceiro): funciona sem login.
 // A empresa preenche e o pedido cai no painel admin, aba Parceiros > Pedidos.
@@ -51,7 +52,7 @@ export const PartnerSignup: React.FC<{ onBack?: () => void }> = ({ onBack }) => 
             <header className="bg-[#0B1F33] text-white">
                 <div className="max-w-3xl mx-auto px-5 pt-5 pb-10">
                     <button onClick={onBack} className="flex items-center gap-2">
-                        <img src="/logo-symbol.png" alt="" className="h-8 w-auto object-contain" />
+                        <img src={brandLogo('/logo-symbol.png')} alt="" className="h-8 w-auto object-contain" />
                         <span className="font-black tracking-tight">Control Frete</span>
                     </button>
                     <div className="mt-8 flex items-center gap-2 text-pink-300 text-[11px] font-black uppercase tracking-widest">

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ViewState } from '../types';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { brandLogo } from '../utils/christmasLogo';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -25,7 +26,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     <div className="min-h-screen bg-base-bg dark:bg-slate-900 text-base-text dark:text-slate-100 font-sans w-full max-w-screen-xl mx-auto relative shadow-2xl transition-colors duration-200">
       <header className="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-100 dark:border-slate-800 px-4 py-3 flex items-center justify-center gap-2.5 transition-colors duration-200" data-testid="topo-logo">
         <img
-          src="/logo-symbol.png"
+          src={brandLogo('/logo-symbol.png')}
           alt=""
           className="h-8 w-auto object-contain dark:brightness-110"
         />

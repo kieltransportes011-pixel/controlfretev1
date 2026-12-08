@@ -5,6 +5,7 @@ import {
 import { supabase } from '../supabase';
 import { Partner, PartnerLead, PartnerOffer, User } from '../types';
 import { formatWhatsapp, isOfferExpired, normalizeWhatsapp, partnersV2Enabled } from '../utils/partners';
+import { brandLogo } from '../utils/christmasLogo';
 
 // Portal do Parceiro (/parceiro): o parceiro entra e vê só os pedidos da empresa dele.
 // Admin entra em qualquer parceiro (escolhe no topo) para testar e acompanhar.
@@ -61,7 +62,7 @@ const PortalLogin: React.FC = () => {
     return (
         <div className="min-h-screen bg-[#0B1F33] text-white px-6 pt-10 pb-10">
             <div className="max-w-md mx-auto">
-                <a href="/" className="flex items-center gap-2"><img src="/logo-symbol.png" className="h-8" alt="" /><span className="font-black">Control Frete</span></a>
+                <a href="/" className="flex items-center gap-2"><img src={brandLogo('/logo-symbol.png')} className="h-8" alt="" /><span className="font-black">Control Frete</span></a>
                 <div className="mt-10 flex items-center gap-2 text-pink-300 text-[11px] font-black uppercase tracking-widest"><Handshake className="w-4 h-4" />Portal do Parceiro</div>
                 <h1 className="text-3xl font-black mt-2 leading-tight">Seus clientes do Control Frete em um só lugar.</h1>
                 <form onSubmit={submit} className="bg-white rounded-2xl p-5 mt-8 space-y-3 text-slate-800" data-testid="portal-login">
@@ -87,7 +88,7 @@ const PortalLogin: React.FC = () => {
 const Notice: React.FC<{ title: string; text: string }> = ({ title, text }) => (
     <div className="min-h-screen bg-[#0B1F33] text-white px-6 pt-10">
         <div className="max-w-md mx-auto">
-            <div className="flex items-center gap-2"><img src="/logo-symbol.png" className="h-8" alt="" /><span className="font-black">Portal do Parceiro</span></div>
+            <div className="flex items-center gap-2"><img src={brandLogo('/logo-symbol.png')} className="h-8" alt="" /><span className="font-black">Portal do Parceiro</span></div>
             <div className="bg-white rounded-2xl p-6 mt-10 text-slate-800 text-center">
                 <Handshake className="w-10 h-10 text-pink-500 mx-auto" />
                 <p className="font-black text-lg mt-3">{title}</p>
@@ -235,7 +236,7 @@ export const PartnerPortal: React.FC<{ user: User | null }> = ({ user }) => {
             <header className="bg-[#0B1F33] text-white px-5 pt-5 pb-7">
                 <div className="max-w-2xl mx-auto">
                     <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2"><img src="/logo-symbol.png" className="h-7" alt="" /><span className="font-black text-sm">Portal do Parceiro</span></div>
+                        <div className="flex items-center gap-2"><img src={brandLogo('/logo-symbol.png')} className="h-7" alt="" /><span className="font-black text-sm">Portal do Parceiro</span></div>
                         <button onClick={async () => { await supabase.auth.signOut(); window.location.href = '/parceiro'; }} aria-label="Sair"><LogOut className="w-5 h-5 opacity-70" /></button>
                     </div>
                     {isAdmin && partners.length > 1 && (

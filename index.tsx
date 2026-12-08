@@ -5,6 +5,10 @@ import { Capacitor } from '@capacitor/core';
 import App from './App';
 import { ToastProvider } from './contexts/ToastContext';
 import { ConfirmProvider } from './contexts/ConfirmContext';
+import { applyChristmasFavicon } from './utils/christmasLogo';
+
+// Natal: ícone da aba com gorrinho até 31/12 (volta sozinho em 01/01).
+applyChristmasFavicon();
 
 // Service Worker do PWA: só registra no site de verdade (navegador), nunca
 // dentro do app nativo. No app empacotado (Capacitor/WebView) a atualização
