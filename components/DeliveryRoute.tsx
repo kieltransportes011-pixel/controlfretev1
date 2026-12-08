@@ -16,7 +16,10 @@ import {
   allCodes,
   findPackage,
   formatClock,
+<<<<<<< HEAD
   fullAddress,
+=======
+>>>>>>> origin/main
   loadingPlan,
   routeEstimate,
   toggleUnitDelivered,
@@ -347,7 +350,11 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
           {e && <span className="ml-auto text-xs font-black text-brand dark:text-blue-400" data-testid="eta-proxima">chega {formatClock(e)}{typeof s.driveM === 'number' && s.driveM > 0 ? ` · ${String(Math.round(s.driveM / 100) / 10).replace('.', ',')} km` : ''}</span>}
         </div>
         <p className="text-lg font-black text-slate-800 dark:text-white mt-2 leading-snug">{s.address}</p>
+<<<<<<< HEAD
         <p className="text-sm text-slate-500">{s.area ? `${s.area} · ` : ''}{s.packages} {s.packages === 1 ? 'pacote' : 'pacotes'} {!units && <Codes codes={allCodes(s)} />}</p>
+=======
+        <p className="text-sm text-slate-500">{s.packages} {s.packages === 1 ? 'pacote' : 'pacotes'} {!units && <Codes codes={allCodes(s)} />}</p>
+>>>>>>> origin/main
         {s.note && <p className="mt-3 text-sm font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-xl">📝 {s.note}</p>}
         {units && (
           <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800" data-testid="entregas-predio">
@@ -489,7 +496,11 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
                     <button onClick={() => { setSelectedId(s.id); }} className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${focus?.id === s.id ? 'bg-brand dark:bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>{positionOf(s.id)}</button>
                     <button onClick={() => setSelectedId(s.id)} className="flex-1 min-w-0 text-left">
                       <p className="font-bold text-slate-800 dark:text-white text-[15px] leading-snug">{s.address}</p>
+<<<<<<< HEAD
                       <p className="text-xs text-slate-500">{s.area ? `${s.area.split(' - ')[0]} · ` : ''}{s.packages} {s.packages === 1 ? 'pacote' : 'pacotes'}{s.units?.length ? ` · ${s.units.length} entregas no prédio` : ''}{s.note ? ` · ${s.note}` : ''}{s.attempts > 0 ? ' · tentar de novo' : ''} <Codes codes={allCodes(s)} max={3} /></p>
+=======
+                      <p className="text-xs text-slate-500">{s.packages} {s.packages === 1 ? 'pacote' : 'pacotes'}{s.units?.length ? ` · ${s.units.length} entregas no prédio` : ''}{s.note ? ` · ${s.note}` : ''}{s.attempts > 0 ? ' · tentar de novo' : ''} <Codes codes={allCodes(s)} max={3} /></p>
+>>>>>>> origin/main
                     </button>
                     {eta(s.id) && <span className="text-xs font-black text-brand dark:text-blue-400 whitespace-nowrap pt-0.5">chega {formatClock(eta(s.id)!)}</span>}
                     <button onClick={() => setRoute(removeStop(route, s.id))} className="p-1.5 text-slate-300 hover:text-red-500" aria-label="Tirar parada"><Trash2 className="w-4 h-4" /></button>
@@ -546,7 +557,11 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
                   <p className="mt-3 text-sm font-black text-emerald-600">✓ {parsed.length} {parsed.length === 1 ? 'endereço encontrado' : 'endereços encontrados'} · {parsed.reduce((a, p) => a + p.packages, 0)} pacotes</p>
                   <div className="mt-2 max-h-44 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 text-sm" data-testid="previa-colar">
                     {parsed.map((p, i) => (
+<<<<<<< HEAD
                       <div key={i} className="px-3 py-2"><b className="text-slate-700 dark:text-slate-200">{p.address}</b><span className="text-slate-500">{p.area ? ` · ${p.area}` : ''} · {p.packages} {p.packages === 1 ? 'pacote' : 'pacotes'}{p.note ? ` · ${p.note}` : ''}</span> <Codes codes={p.codes || []} /></div>
+=======
+                      <div key={i} className="px-3 py-2"><b className="text-slate-700 dark:text-slate-200">{p.address}</b><span className="text-slate-500"> · {p.packages} {p.packages === 1 ? 'pacote' : 'pacotes'}{p.note ? ` · ${p.note}` : ''}</span> <Codes codes={p.codes || []} /></div>
+>>>>>>> origin/main
                     ))}
                   </div>
                 </>

@@ -282,6 +282,7 @@ test('ordenar: tempo de carro até cada parada e ponto de partida', () => {
   assert.equal(p.meters, 2500);
   assert.ok(O.FIELD_MASK.includes('routes.legs.duration'));
 });
+<<<<<<< HEAD
 
 test('bairro e cidade depois do traço ficam no endereço (não viram observação)', () => {
   const list = R.parsePastedStops([
@@ -308,3 +309,5 @@ test('bairro e cidade depois do traço ficam no endereço (não viram observaç�
   assert.deepEqual(t.units!.map(u => u.label), ['apto 12', 'apto 34', 'bloco B']);
   assert.ok(R.navigationUrl(r.stops[0], 'waze').includes(encodeURIComponent('Guarulhos')));
 });
+=======
+>>>>>>> origin/main
