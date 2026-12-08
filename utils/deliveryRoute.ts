@@ -190,7 +190,7 @@ export const parsePastedStops = (text: string): ParsedStop[] => {
 
     const address = line.replace(/\s{2,}/g, ' ').replace(/[\s,;–-]+$/, '').trim();
     if (!address) continue;
-    out.push({ address, packages: Math.max(1, Math.min(packages, 999)), ...(note ? { note } : {}), ...(ex.codes.length ? { codes: ex.codes } : {}), ...(area ? { area } : {}) });
+    out.push({ address, packages: Math.max(1, ex.codes.length, Math.min(packages, 999)), ...(note ? { note } : {}), ...(ex.codes.length ? { codes: ex.codes } : {}), ...(area ? { area } : {}) });
   }
   return out;
 };
