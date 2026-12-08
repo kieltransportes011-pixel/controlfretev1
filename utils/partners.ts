@@ -65,7 +65,8 @@ export const PARTNER_CATEGORIES = ['Pneus', 'Peças', 'Combustível', 'Oficina M
 
 export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 
-// Novidades de Parceiros (vitrine nova, aviso no Início, página "Seja um parceiro"):
+// Novidades de Parceiros (vitrine nova, aviso no Início, páginas "Seja um parceiro" e "Conferir código"):
+// sem role, responde só se já foi liberado para todos (usado nos links mandados a parceiros).
 // por enquanto só para admin. Para liberar a todos: VITE_PARCEIROS_V2=on na Vercel.
 export const partnersV2Enabled = (role?: string) =>
     (import.meta as any).env?.VITE_PARCEIROS_V2 === 'on' || role === 'admin';

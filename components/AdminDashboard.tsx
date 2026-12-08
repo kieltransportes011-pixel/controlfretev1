@@ -14,7 +14,7 @@ import { isBlackFridayActive } from '../utils/blackFriday';
 import { FREE_MONTHLY_FREIGHTS } from '../utils/freePlan';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmContext';
-import { isOfferExpired, formatWhatsapp, normalizeWhatsapp, PARTNER_CATEGORIES } from '../utils/partners';
+import { isOfferExpired, formatWhatsapp, normalizeWhatsapp, PARTNER_CATEGORIES, partnersV2Enabled } from '../utils/partners';
 import { AdminCoupons } from './AdminCoupons';
 
 interface AdminDashboardProps {
@@ -595,6 +595,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
             `Nome: ${lead.user_name || '—'}`,
             leadPhone(lead).phone ? `WhatsApp: ${formatWhatsapp(leadPhone(lead).phone)}` : null,
             lead.user_partner_code ? `Código Control Frete: ${lead.user_partner_code}` : null,
+            lead.user_partner_code && partnersV2Enabled() ? `Conferir código: https://www.controlfrete.com.br/conferir-codigo?c=${lead.user_partner_code}` : null,
         ].filter(Boolean);
         window.open(`https://wa.me/${partner.whatsapp_phone}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
     };
@@ -1605,6 +1606,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#12283F] border border-white/10 rounded-md px-4 py-3">
                                         <p className="text-xs text-slate-400">
                                             Link para mandar às empresas: <span className="text-white font-bold">controlfrete.com.br/seja-parceiro</span>
+                                            <span className="block mt-1">Parceiro confere o código do motorista em: <span className="text-white font-bold">controlfrete.com.br/conferir-codigo</span></span>
                                         </p>
                                         <button
                                             onClick={() => { navigator.clipboard?.writeText('https://www.controlfrete.com.br/seja-parceiro'); toastSuccess('Link copiado.'); }}

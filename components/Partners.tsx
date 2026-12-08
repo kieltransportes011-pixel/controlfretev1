@@ -11,7 +11,7 @@ import {
 import { useToast } from '../contexts/ToastContext';
 import {
     isOfferExpired, isValidWhatsapp, normalizeWhatsapp, formatWhatsapp, DRIVER_LEAD_STATUS,
-    ALL_STATES, matchesState, OPEN_PARTNER_KEY, markOffersSeen
+    ALL_STATES, matchesState, OPEN_PARTNER_KEY, markOffersSeen, partnersV2Enabled
 } from '../utils/partners';
 
 interface PartnersProps {
@@ -23,6 +23,7 @@ type PartnersView = 'LIST' | 'DETAIL' | 'MINE';
 
 const STATE_KEY = 'cf_parceiros_estado';
 const SIGNUP_URL = 'https://www.controlfrete.com.br/seja-parceiro';
+const CHECK_CODE_URL = 'https://www.controlfrete.com.br/conferir-codigo';
 
 const CATEGORY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
     'Pneus': Disc,
@@ -225,7 +226,8 @@ export const Partners: React.FC<PartnersProps> = ({ user, onBack }) => {
     const handleTalkToPartner = (partner: Partner) => {
         if (!partner.whatsapp_phone) return;
         const codeSuffix = user.partner_code ? ` (código ${user.partner_code})` : '';
-        const message = `Olá! Sou usuário do Control Frete${codeSuffix} e gostaria de utilizar o benefício oferecido pelo Control Frete Parceiros.`;
+        const checkLine = user.partner_code && partnersV2Enabled() ? `\n\nConfira meu código: ${CHECK_CODE_URL}?c=${user.partner_code}` : '';
+        const message = `Olá! Sou usuário do Control Frete${codeSuffix} e gostaria de utilizar o benefício oferecido pelo Control Frete Parceiros.${checkLine}`;
         window.open(`https://wa.me/${partner.whatsapp_phone}?text=${encodeURIComponent(message)}`, '_blank');
     };
 

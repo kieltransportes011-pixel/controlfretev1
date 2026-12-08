@@ -34,6 +34,7 @@ import { PrivacyModal } from './components/PrivacyModal';
 import { Support } from './components/Support';
 import { Partners } from './components/Partners';
 import { PartnerSignup } from './components/PartnerSignup';
+import { CheckPartnerCode } from './components/CheckPartnerCode';
 import { PartnersClassic } from './components/PartnersClassic';
 import { partnersV2Enabled } from './utils/partners';
 import { MandatoryNoticeModal } from './components/MandatoryNoticeModal';
@@ -1017,6 +1018,10 @@ Obs: ${of.description || 'Sem observações'}`;
   // Página "Seja um parceiro": por enquanto só abre para admin (ou com VITE_PARCEIROS_V2=on).
   if (location.pathname === '/seja-parceiro' && partnersV2Enabled(currentUser?.role)) {
     return <PartnerSignup onBack={() => { window.location.href = '/'; }} />;
+  }
+  // Página "Conferir código" do parceiro: mesma regra (só admin por enquanto).
+  if (location.pathname === '/conferir-codigo' && partnersV2Enabled(currentUser?.role)) {
+    return <CheckPartnerCode onBack={() => { window.location.href = '/'; }} />;
   }
 
   if (!currentUser) {
