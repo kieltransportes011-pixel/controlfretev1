@@ -22,6 +22,7 @@ export interface RouteStop {
   lat?: number;
   lng?: number;
   codes?: string[]; // código/etiqueta dos pacotes (ex.: BR47)
+  area?: string; // bairro, cidade e UF (ex.: "Macedo, Guarulhos - SP")
   units?: StopUnit[]; // mesmo prédio: várias entregas numa parada só
   driveSec?: number; // tempo de carro até esta parada (vem do Ordenar)
   driveM?: number; // distância até esta parada (vem do Ordenar)
@@ -70,7 +71,23 @@ export const localDateKey = (d: Date = new Date()) => {
 
 // ---------- Colar lista ----------
 
-export interface ParsedStop { address: string; packages: number; note?: string; codes?: string[] }
+export interface ParsedStop { address: string; packages: number; note?: string; codes?: string[]; area?: string }
+
+// Endereço completo para o Google e o Waze (rua + bairro/cidade).
+export const fullAddress = (s: { address: string; area?: string }) => (s.area ? `${s.address}, ${s.area}` : s.address);
+
+// Pedaço depois do traço que é bairro/cidade/UF/CEP (e não observação):
+//   "Macedo, Guarulhos", "SP", "07000-000", "SP, 07000-000"
+const UF_RE = /^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$/;
+const CEP_RE = /\b\d{5}-?\d{3}\b/;
+const CAP = "[A-ZÀ-Ú0-9][\\wÀ-ú.'’ ]*";
+const PLACE_RE = new RegExp(`^${CAP}(,\\s*${CAP})+$`);
+export const isLocationPart = (seg: string) => {
+  const t = seg.trim();
+  if (UF_RE.test(t) || CEP_RE.test(t)) return true;
+  if (/^(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\s*,/.test(t)) return true;
+  return PLACE_RE.test(t) && !/\b(deixar|entregar|ligar|tocar|chamar|port[aã]o|portaria|fundos)\b/i.test(t);
+};
 
 const PKG_RE = /(\d{1,3})\s*(?:pcts?|pct\.?|pacotes?|pacs?|volumes?|vols?\.?|caixas?|cx)\b\.?/i;
 
@@ -137,6 +154,7 @@ export const parsePastedStops = (text: string): ParsedStop[] => {
     line = ex.rest;
     let packages = 1;
     let note: string | undefined;
+    let area: string | undefined;
 
     // Pacotes entre parênteses ou soltos
     const paren = line.match(/\(([^)]*)\)/);
@@ -156,8 +174,10 @@ export const parsePastedStops = (text: string): ParsedStop[] => {
     if (parts.length > 1) {
       const rest = parts.slice(1).map(p => p.trim()).filter(Boolean);
       // "apto 32", "bloco B", "casa 2", "loja 3" continuam no endereço
-      const complement = rest.filter(p => /^(apto?|apartamento|bl(oco)?|casa|loja|sala|fundos|cj|conjunto)\b/i.test(p));
-      const notes = rest.filter(p => !complement.includes(p));
+      const complement = rest.filter(p => /^(apto?|apartamento|bl(oco)?|casa|loja|sala|fundos|cj|conjunto|torre)\b/i.test(p));
+      const location = rest.filter(p => !complement.includes(p) && isLocationPart(p));
+      const notes = rest.filter(p => !complement.includes(p) && !location.includes(p));
+      if (location.length) area = location.join(' - ');
       line = [parts[0], ...complement].join(' – ');
       if (notes.length) note = notes.join(' · ');
     }
@@ -168,7 +188,7 @@ export const parsePastedStops = (text: string): ParsedStop[] => {
 
     const address = line.replace(/\s{2,}/g, ' ').replace(/[\s,;–-]+$/, '').trim();
     if (!address) continue;
-    out.push({ address, packages: Math.max(1, Math.min(packages, 999)), ...(note ? { note } : {}), ...(ex.codes.length ? { codes: ex.codes } : {}) });
+    out.push({ address, packages: Math.max(1, Math.min(packages, 999)), ...(note ? { note } : {}), ...(ex.codes.length ? { codes: ex.codes } : {}), ...(area ? { area } : {}) });
   }
   return out;
 };
@@ -189,6 +209,7 @@ export const makeStop = (p: ParsedStop): RouteStop => ({
   packages: p.packages,
   ...(p.note ? { note: p.note } : {}),
   ...(p.codes?.length ? { codes: p.codes } : {}),
+  ...(p.area ? { area: p.area } : {}),
   status: 'pending',
   attempts: 0,
 });
@@ -214,6 +235,7 @@ const mergeIntoStop = (stop: RouteStop, p: ParsedStop): RouteStop => {
     ...stop,
     address: splitComplement(stop.address).base || stop.address,
     note: undefined,
+    area: stop.area || p.area,
     units: all,
     packages: all.reduce((a, u) => a + u.packages, 0),
     ...(codes.length ? { codes } : { codes: undefined }),
@@ -436,7 +458,7 @@ export const findPackage = (route: DeliveryRoute, query: string): PackageHit[] =
     }
     // Texto só a partir de 3 letras/números (para "47" não achar todo endereço com 47)
     if (q.length >= 3 && /[A-Z]/.test(q)) {
-      const text = [stop.address, stop.note, ...(units || []).map(u => `${u.label} ${u.note || ''}`)].join(' ');
+      const text = [stop.address, stop.area, stop.note, ...(units || []).map(u => `${u.label} ${u.note || ''}`)].join(' ');
       if (normalizeSearch(text).includes(q)) hits.push({ stop, position, matched: 'text', zone });
     }
   });
@@ -478,14 +500,14 @@ export const allCodes = (s: RouteStop) => Array.from(new Set([...(s.codes || [])
 
 // ---------- Navegação ----------
 
-export const navigationUrl = (stop: Pick<RouteStop, 'address' | 'lat' | 'lng'>, app: 'waze' | 'google') => {
+export const navigationUrl = (stop: Pick<RouteStop, 'address' | 'lat' | 'lng' | 'area'>, app: 'waze' | 'google') => {
   const hasCoords = typeof stop.lat === 'number' && typeof stop.lng === 'number';
   if (app === 'waze') {
     return hasCoords
       ? `https://waze.com/ul?ll=${stop.lat},${stop.lng}&navigate=yes`
-      : `https://waze.com/ul?q=${encodeURIComponent(stop.address)}&navigate=yes`;
+      : `https://waze.com/ul?q=${encodeURIComponent(fullAddress(stop))}&navigate=yes`;
   }
-  const dest = hasCoords ? `${stop.lat},${stop.lng}` : stop.address;
+  const dest = hasCoords ? `${stop.lat},${stop.lng}` : fullAddress(stop);
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=driving`;
 };
 
