@@ -25,7 +25,6 @@ import {
   ArrowUpRight,
   Loader2,
   Clock,
-  Briefcase,
   Landmark,
   Handshake,
   CalendarClock
@@ -276,7 +275,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
   // Atalhos: 6 por plano, para fechar 2 linhas de 3 no celular.
   const iconBox = (cls: string, node: React.ReactNode) => <span className={`w-9 h-9 rounded-lg text-white flex items-center justify-center ${cls}`}>{node}</span>;
   const calc: Shortcut = { key: 'calc', label: 'Calculadora', icon: '/assets/dashboard-icons/icon-lucro.webp', onClick: onOpenCalculator };
-  const clientes: Shortcut = { key: 'clientes', label: 'Clientes', icon: iconBox('bg-indigo-600', <Briefcase className="w-5 h-5" />), onClick: onViewClients };
+  const clientes: Shortcut = { key: 'clientes', label: 'Clientes', icon: '/assets/dashboard-icons/icon-clientes.webp', onClick: onViewClients };
   const contas: Shortcut = { key: 'contas', label: 'Contas', icon: '/assets/dashboard-icons/icon-contas.webp', onClick: onViewFinancial };
   const parceiros: Shortcut = { key: 'parceiros', label: 'Parceiros', icon: '/assets/dashboard-icons/icon-parceiros.webp', onClick: onViewPartners };
   const shortcuts: Shortcut[] = isActive
