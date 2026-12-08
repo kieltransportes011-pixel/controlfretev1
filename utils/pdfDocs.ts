@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import type { AppSettings, Expense, ExtraIncome, Freight } from '../types';
+import type { RouteWeek } from './routeWeek';
 
 // PDFs de verdade para o recibo e o fechamento (antes dependiam da janela de impressão,
 // que funciona mal no celular e no app Android). Desenhados direto, sem print de tela.
@@ -201,5 +202,77 @@ export async function buildClosurePdf(input: ClosureInput): Promise<Blob> {
     doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(148, 163, 184);
     doc.text(`Gerado pelo Control Frete em ${new Date().toLocaleDateString('pt-BR')}  ·  página ${p} de ${pages}`, 105, 290, { align: 'center' });
   }
+  return doc.output('blob');
+}
+
+// ---------- Conferência da semana (rotas porta a porta) ----------
+
+const durTxt = (min: number) => { const h = Math.floor(min / 60); const m = min % 60; return h ? `${h}h${String(m).padStart(2, '0')}` : `${m} min`; };
+const WD = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+
+export async function buildRouteWeekPdf(input: { week: RouteWeek; period: string; driver?: string; settings?: AppSettings }): Promise<Blob> {
+  const { week: w, settings } = input;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  let y = 22;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...INK); doc.text('Conferência da semana', 20, y);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...BLUE); doc.text('ROTAS PORTA A PORTA', 190, y, { align: 'right' });
+  y += 6;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUTED);
+  const who = [settings?.issuerName || input.driver, w.clients.length ? `Rotas: ${w.clients.join(', ')}` : ''].filter(Boolean).join('  ·  ');
+  doc.text(`${brDate(w.start)} a ${brDate(w.end)}${who ? `  ·  ${who}` : ''}`, 20, y);
+  y += 5; doc.setDrawColor(...BLUE); doc.setLineWidth(0.6); doc.line(20, y, 190, y); y += 7;
+
+  const cards: Array<[string, string, [number, number, number]]> = [
+    ['Ganhou na semana', brl(w.gross), INK], ['Pacotes entregues', String(w.packages), INK],
+    ['Por pacote', w.perPackage !== null ? brl(w.perPackage) : '—', GREEN], ['Por hora', w.perHour !== null ? brl(w.perHour) : '—', GREEN],
+  ];
+  cards.forEach(([l, v, c], i) => {
+    const cx = 20 + i * 43; doc.setFillColor(248, 250, 252); doc.setDrawColor(...LINE); doc.roundedRect(cx, y, 40, 18, 2, 2, 'FD');
+    label(doc, l, cx + 3, y + 6); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...c); doc.text(v, cx + 3, y + 13.5);
+  });
+  y += 27;
+
+  const head = ['Dia', 'Plataforma', 'Paradas', 'Pacotes', 'Devolv.', 'Horas', 'Km', 'Valor'];
+  const widths = [22, 38, 18, 18, 16, 18, 14, 26];
+  const right = [2, 3, 4, 5, 6, 7];
+  const row = (cells: string[], bold = false) => {
+    let cx = 20;
+    doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(9); doc.setTextColor(...INK);
+    cells.forEach((c, i) => {
+      const t = (doc.splitTextToSize(c, widths[i] - 3) as string[])[0] || '';
+      if (right.includes(i)) doc.text(t, cx + widths[i] - 2, y, { align: 'right' }); else doc.text(t, cx + 2, y);
+      cx += widths[i];
+    });
+    y += 7; doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(20, y - 4.5, 190, y - 4.5);
+  };
+  doc.setFillColor(241, 245, 249); doc.rect(20, y - 4.5, 170, 7, 'F');
+  let cx = 20;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...MUTED);
+  head.forEach((h, i) => { if (right.includes(i)) doc.text(h.toUpperCase(), cx + widths[i] - 2, y, { align: 'right' }); else doc.text(h.toUpperCase(), cx + 2, y); cx += widths[i]; });
+  y += 7;
+  w.days.forEach((d, i) => {
+    if (!d.routes) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUTED); doc.text(`${WD[i]} ${brDate(d.date).slice(0, 5)}`, 22, y); doc.text('sem rota', 62, y); y += 7; doc.setDrawColor(...LINE); doc.line(20, y - 4.5, 190, y - 4.5); return; }
+    row([`${WD[i]} ${brDate(d.date).slice(0, 5)}`, d.clients.join(', '), `${d.deliveredStops}/${d.totalStops}`, String(d.packages), String(d.returns), durTxt(d.minutes), d.km ? String(Math.round(d.km)) : '—', brl(d.gross)]);
+  });
+  doc.setFillColor(248, 250, 252); doc.rect(20, y - 4.5, 170, 7, 'F');
+  row(['Total', `${w.workedDays} ${w.workedDays === 1 ? 'dia' : 'dias'}`, String(w.stops), String(w.packages), String(w.returns), durTxt(w.minutes), w.km ? String(Math.round(w.km)) : '—', brl(w.gross)], true);
+
+  y += 6;
+  section(doc, 'Resumo', y); y += 9;
+  const lines: Array<[string, string]> = [
+    ['Ganhou nas rotas', brl(w.gross)],
+    ['Abastecimento e pedágio da semana', '-' + brl(w.costs)],
+    ['Sobrou', brl(w.net)],
+  ];
+  if (w.perKm !== null) lines.push(['Por km rodado', brl(w.perKm)]);
+  lines.forEach(([l, v], i) => {
+    doc.setFont('helvetica', i === 2 ? 'bold' : 'normal'); doc.setFontSize(10); doc.setTextColor(...(i === 1 ? RED : INK));
+    doc.text(l, 22, y); doc.text(v, 188, y, { align: 'right' }); y += 6.5;
+  });
+  y += 4;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
+  doc.text(doc.splitTextToSize('Use esta folha para conferir com o extrato da plataforma. Os números vêm de cada "Fechar o dia" da Minha rota de hoje. Se o valor pago for diferente, os dias e pacotes estão aqui.', 166), 22, y);
+  doc.setFontSize(7.5); doc.setTextColor(148, 163, 184);
+  doc.text(`Gerado pelo Control Frete em ${new Date().toLocaleDateString('pt-BR')}`, 105, 290, { align: 'center' });
   return doc.output('blob');
 }

@@ -1842,6 +1842,7 @@ Obs: ${of.description || 'Sem observações'}`;
                 user={currentUser}
                 hasRoutesPlan={hasRoutes}
                 expenses={expenses}
+                freights={freights}
                 settings={settings}
                 onBack={() => setView('DASHBOARD')}
                 onUpgrade={() => setView('PAYMENT')}

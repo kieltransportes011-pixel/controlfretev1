@@ -6,6 +6,7 @@ import * as R from '../utils/deliveryRoute.ts';
 import * as P from '../utils/routesPlan.ts';
 import * as S from '../supabase/functions/_shared/pricing.ts';
 import * as O from '../supabase/functions/_shared/routeOptimizer.ts';
+import * as W from '../utils/routeWeek.ts';
 
 // ---------- Colar lista ----------
 test('colar lista: pacotes, observação, complemento, WhatsApp e numeração', () => {
@@ -426,4 +427,50 @@ test('piloto automático: percebe parada resolvida (e ignora desfazer)', () => {
   assert.equal(R.resolvedSince(sig, r), null);
   assert.equal(R.resolvedSince({}, r), null);
   assert.equal(R.DEFAULT_ROUTE_SETTINGS.autopilot, false);
+});
+
+test('ganhos da semana: lê os fretes do "Fechar o dia"', () => {
+  const st = (d: number, t: number, p: number, ret: number, min: number) => ({ deliveredStops: d, totalStops: t, deliveredPackages: p, returnPackages: ret, minutesOnStreet: min } as any);
+  const desc1 = R.routeDescription(st(41, 44, 58, 3, 430), 62);
+  const desc2 = R.routeDescription(st(10, 10, 12, 0, 45));
+  assert.deepEqual(W.parseRouteDescription(desc1), { deliveredStops: 41, totalStops: 44, packages: 58, returns: 3, minutes: 430, km: 62 });
+  assert.deepEqual(W.parseRouteDescription(desc2), { deliveredStops: 10, totalStops: 10, packages: 12, returns: 0, minutes: 45 });
+  assert.equal(W.parseRouteDescription('Frete para São Paulo'), null);
+  assert.equal(W.weekStart('2026-12-07'), '2026-12-07'); // segunda
+  assert.equal(W.weekStart('2026-12-13'), '2026-12-07'); // domingo
+  assert.equal(W.weekStart('2026-12-01'), '2026-11-30');
+  const freights = [
+    { date: '2026-12-07', client: 'Shopee', totalValue: 230, description: desc1 },
+    { date: '2026-12-08', client: 'Shopee', totalValue: 60, description: desc2, distance_km: 18 },
+    { date: '2026-12-08', client: 'Mercado Livre', totalValue: 40, description: desc2 },
+    { date: '2026-12-08', client: 'Empresa X', totalValue: 900, description: 'Mudança' },
+    { date: '2026-12-14', client: 'Shopee', totalValue: 999, description: desc1 },
+  ];
+  const expenses = [
+    { date: '2026-12-07', value: 62, category: 'FUEL' },
+    { date: '2026-12-08', value: 8.4, category: 'TOLL' },
+    { date: '2026-12-08', value: 100, category: 'MAINTENANCE' },
+    { date: '2026-12-15', value: 50, category: 'FUEL' },
+  ];
+  const w = W.routeWeek(freights, expenses, '2026-12-09');
+  assert.equal(w.start, '2026-12-07');
+  assert.equal(w.end, '2026-12-13');
+  assert.equal(w.days.length, 7);
+  assert.equal(w.workedDays, 2);
+  assert.equal(w.gross, 330);
+  assert.equal(w.packages, 82);
+  assert.equal(w.stops, 61);
+  assert.equal(w.returns, 3);
+  assert.equal(w.minutes, 520);
+  assert.equal(w.km, 80);
+  assert.equal(w.costs, 70.4);
+  assert.equal(w.net, 259.6);
+  assert.equal(w.perPackage, 4.02);
+  assert.equal(w.perHour, 38.08);
+  assert.equal(w.perKm, 3.63); // (230 + 60) / (62 + 18): a rota sem km não entra
+  assert.deepEqual(w.clients, ['Shopee', 'Mercado Livre']);
+  assert.equal(w.days[1].routes, 2);
+  assert.equal(W.latestRouteWeek(freights, '2026-12-20'), '2026-12-14');
+  assert.equal(W.weekLabel('2026-11-30'), '30 de novembro a 6 de dezembro');
+  assert.equal(W.weekLabel('2026-12-07'), '7 a 13 de dezembro');
 });
