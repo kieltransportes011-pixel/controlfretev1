@@ -723,7 +723,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             </div>
             <div className="grid grid-cols-2 gap-2 mt-4">
               <button onClick={() => setAutoGo(null)} className="py-3.5 rounded-2xl bg-white/10 font-black" data-testid="piloto-cancelar">{autoGo.opened ? 'Fechar' : 'Cancelar'}</button>
-              <button onClick={() => { openNav(s); setAutoGo(null); }} className="py-3.5 rounded-2xl bg-brand dark:bg-blue-600 font-black flex items-center justify-center gap-1.5" data-testid="piloto-ir-agora"><Navigation className="w-5 h-5" /> Ir agora</button>
+              <button onClick={() => { openNav(s); setAutoGo(null); }} className="py-3.5 rounded-2xl bg-blue-600 font-black flex items-center justify-center gap-1.5" data-testid="piloto-ir-agora"><Navigation className="w-5 h-5" /> Ir agora</button>
             </div>
           </div>
         );
