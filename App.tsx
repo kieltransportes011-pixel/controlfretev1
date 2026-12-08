@@ -33,6 +33,9 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { PrivacyModal } from './components/PrivacyModal';
 import { Support } from './components/Support';
 import { Partners } from './components/Partners';
+import { PartnerSignup } from './components/PartnerSignup';
+import { PartnersClassic } from './components/PartnersClassic';
+import { partnersV2Enabled } from './utils/partners';
 import { MandatoryNoticeModal } from './components/MandatoryNoticeModal';
 import { NoticesCenter } from './components/NoticesCenter';
 
@@ -1011,6 +1014,11 @@ Obs: ${of.description || 'Sem observações'}`;
     );
   }
 
+  // Página "Seja um parceiro": por enquanto só abre para admin (ou com VITE_PARCEIROS_V2=on).
+  if (location.pathname === '/seja-parceiro' && partnersV2Enabled(currentUser?.role)) {
+    return <PartnerSignup onBack={() => { window.location.href = '/'; }} />;
+  }
+
   if (!currentUser) {
     if (showLanding) {
       return <LandingPage onLogin={() => setShowLanding(false)} />;
@@ -1550,7 +1558,9 @@ Obs: ${of.description || 'Sem observações'}`;
 
           {view === 'PARTNERS' && currentUser && (
             <motion.div key="partners" variants={viewVariants} initial="initial" animate="animate" exit="exit">
-              <Partners user={currentUser} onBack={() => setView('SETTINGS')} />
+              {partnersV2Enabled(currentUser.role)
+                ? <Partners user={currentUser} onBack={() => setView('SETTINGS')} />
+                : <PartnersClassic user={currentUser} onBack={() => setView('SETTINGS')} />}
             </motion.div>
           )}
 
