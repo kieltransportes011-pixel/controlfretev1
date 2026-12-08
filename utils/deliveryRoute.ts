@@ -502,7 +502,7 @@ export const allCodes = (s: RouteStop) => Array.from(new Set([...(s.codes || [])
 
 // ---------- Bipar pacote (código de barras) ----------
 
-export type ScanMode = 'load' | 'find' | 'deliver';
+export type ScanMode = 'add' | 'load' | 'find' | 'deliver';
 
 export const normalizeCode = (raw: string) => String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
