@@ -1584,6 +1584,8 @@ Obs: ${of.description || 'Sem observações'}`;
             <motion.div key="clients" variants={viewVariants} initial="initial" animate="animate" exit="exit">
               <Clients
                 clients={clients}
+                freights={freights}
+                issuerName={settings.issuerName}
                 onSaveClient={handleSaveClient}
                 onDeleteClient={handleDeleteClient}
                 onBack={() => setView('DASHBOARD')}
