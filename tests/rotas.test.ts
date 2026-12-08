@@ -355,3 +355,59 @@ test('bipar: achar, carregar, entregar, pacote errado e código novo', () => {
   assert.equal(R.matchCode(r, 'BR77')!.stop.id, c.id);
   assert.equal(R.scanDeliver(r, c.id, 'BR77').kind, 'delivered');
 });
+
+// ---------- Cliente avisado e comprovante ----------
+test('telefone na lista: vários formatos, sem confundir CEP nem código', () => {
+  const list = R.parsePastedStops([
+    'Rua XV de Novembro, 980 - Vila Nova, Guarulhos - SP (11) 98765-4321 BR2412345647',
+    'Rua Tiradentes, 402 apto 32 - tel: 11 3456-7890 - 2 pct',
+    'Av. Brasil, 1840 - 07000-000 - +55 11 912345678',
+    'Rua A, 10 - Centro, Guarulhos - SP BR4471230011',
+    'Rua B, 20 - whats 11987651234 - deixar na portaria',
+  ].join('\n'));
+  assert.equal(list[0].phone, '11987654321');
+  assert.equal(list[0].address, 'Rua XV de Novembro, 980');
+  assert.equal(list[0].area, 'Vila Nova, Guarulhos - SP');
+  assert.deepEqual(list[0].codes, ['BR2412345647']);
+  assert.equal(list[1].phone, '1134567890');
+  assert.equal(list[1].packages, 2);
+  assert.ok(!list[1].note, list[1].note);
+  assert.equal(list[2].phone, '11912345678');
+  assert.equal(list[2].area, '07000-000');
+  assert.equal(list[3].phone, undefined);
+  assert.deepEqual(list[3].codes, ['BR4471230011']);
+  assert.equal(list[4].phone, '11987651234');
+  assert.equal(list[4].note, 'deixar na portaria');
+  assert.equal(R.cleanPhone('+55 (11) 98765-4321'), '11987654321');
+  assert.equal(R.cleanPhone('1234'), undefined);
+  assert.equal(R.formatPhone('11987654321'), '(11) 98765-4321');
+});
+
+test('mesmo prédio: telefone de cada apto', () => {
+  let r = R.newRoute('Shopee');
+  r = R.addStops(r, R.parsePastedStops('Rua Augusta, 1500 apto 12 (11) 91111-1111\nRua Augusta, 1500 apto 34 (11) 92222-2222'), 75).route;
+  const s = r.stops[0];
+  assert.equal(s.units!.length, 2);
+  assert.equal(R.stopContact(s).phone, '11911111111');
+  r = R.toggleUnitDelivered(r, s.id, s.units![0].id);
+  assert.equal(R.stopContact(r.stops[0]).phone, '11922222222');
+  assert.equal(R.stopContact(r.stops[0]).label, 'apto 34');
+});
+
+test('mensagem "Estou chegando" e comprovante', () => {
+  const t = R.DEFAULT_ARRIVING_TEMPLATE;
+  assert.equal(R.arrivingMessage(t, { name: 'Maria Silva', client: 'Shopee', address: 'Rua XV, 980', minutes: 4.6 }),
+    'Olá, Maria! Aqui é o entregador da Shopee. Estou chegando com o seu pacote na Rua XV, 980, em uns 5 minutos.');
+  assert.equal(R.arrivingMessage(t, { client: 'Shopee', address: 'Rua XV, 980' }),
+    'Olá! Aqui é o entregador da Shopee. Estou chegando com o seu pacote na Rua XV, 980, em instantes.');
+  assert.match(R.whatsappUrl('11987654321', 'oi tudo'), /^https:\/\/wa\.me\/5511987654321\?text=oi%20tudo$/);
+  let r = R.addStops(R.newRoute('Shopee'), R.parsePastedStops('Rua XV, 980'), 75).route;
+  const id = r.stops[0].id;
+  r = R.setStopContact(r, id, '11987654321', ' Maria ');
+  assert.equal(r.stops[0].contactName, 'Maria');
+  r = R.markDelivered(r, id, new Date('2026-12-08T17:32:00Z'));
+  r = R.setProof(r, id, { at: '2026-12-08T17:32:00Z', photo: true, receivedBy: 'doorman', receiverName: 'João' });
+  assert.equal(R.receivedText(r.stops[0].proof), 'Recebido por João (porteiro)');
+  assert.equal(R.receivedText({ at: '', receivedBy: 'neighbor' }), 'Recebido pelo vizinho');
+  assert.match(R.proofMessage(r.stops[0], 'Shopee', 'Maria'), /^Olá, Maria! Seu pacote da Shopee foi entregue às \d\d:\d\d na Rua XV, 980\. Recebido por João \(porteiro\)\.$/);
+});

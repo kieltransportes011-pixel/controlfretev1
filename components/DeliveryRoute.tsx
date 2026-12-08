@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Navigation, Check, Plus, Trash2, Lock, Wand2, RotateCcw, Package, ClipboardPaste, Keyboard, Crown, Loader2, Search, Boxes, Maximize2, Map as MapIcon, List, ScanBarcode } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Navigation, Check, Plus, Trash2, Lock, Wand2, RotateCcw, Package, ClipboardPaste, Keyboard, Crown, Loader2, Search, Boxes, Maximize2, Map as MapIcon, List, ScanBarcode, MessageCircle, Phone, Settings2, Camera, Share2 } from 'lucide-react';
 import { AppSettings, Expense, User } from '../types';
 import { supabase } from '../supabase';
 import { formatCurrency } from '../utils';
@@ -39,7 +39,20 @@ import {
   saveRoute,
   stopLimitFor,
   undoStop,
+  RouteSettings,
+  arrivingMessage,
+  cleanPhone,
+  formatPhone,
+  loadRouteSettings,
+  proofMessage,
+  receivedText,
+  saveRouteSettings,
+  setProof,
+  setStopContact,
+  stopContact,
 } from '../utils/deliveryRoute';
+import { RouteSheet as Sheet, ContactSheet, ProofSheet, ProofThumb, ProofsListSheet, RouteSettingsSheet, sendWhatsApp } from './DeliveryProof';
+import { getProof, proofKey, pruneProofs, saveProof } from '../utils/proofStore';
 
 export interface CloseDayFreight {
   date: string;
@@ -84,22 +97,17 @@ const parseMoney = (s: string) => {
 
 const fmtDay = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
 
-const Sheet: React.FC<{ onClose: () => void; children: React.ReactNode; testId?: string }> = ({ onClose, children, testId }) => (
-  <div className="fixed inset-0 z-[70] flex items-end md:items-center justify-center" data-testid={testId}>
-    <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose} />
-    <div className="relative w-full md:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl md:rounded-3xl p-5 pb-8 max-h-[92vh] overflow-y-auto shadow-2xl">
-      <div className="w-10 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 mx-auto mb-4 md:hidden" />
-      {children}
-    </div>
-  </div>
-);
 
 export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPlan, expenses, onBack, onUpgrade, onCloseDay }) => {
   const { success: toastSuccess, error: toastError } = useToast();
   const [route, setRoute] = useState<Route | null>(() => loadRoute(user.id));
   const [clientChoice, setClientChoice] = useState('Shopee');
   const [customClient, setCustomClient] = useState('');
-  const [sheet, setSheet] = useState<null | 'add' | 'fail' | 'close' | 'load' | 'search'>(null);
+  const [sheet, setSheet] = useState<null | 'add' | 'fail' | 'close' | 'load' | 'search' | 'prefs' | 'proofs'>(null);
+  const [routeSettings, setRouteSettingsState] = useState<RouteSettings>(() => loadRouteSettings(user.id));
+  const setRouteSettings = (s: RouteSettings) => { setRouteSettingsState(s); saveRouteSettings(user.id, s); };
+  const [proofStopId, setProofStopId] = useState<string | null>(null);
+  const [contactStopId, setContactStopId] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'map'>('list');
   const [scanMode, setScanMode] = useState<ScanMode | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -107,7 +115,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
   const [loadMode, setLoadMode] = useState<'stop' | 'code'>('stop');
   const [addMode, setAddMode] = useState<'paste' | 'type'>('paste');
   const [pasteText, setPasteText] = useState('');
-  const [typed, setTyped] = useState({ address: '', packages: '1', note: '', code: '' });
+  const [typed, setTyped] = useState({ address: '', packages: '1', note: '', code: '', phone: '' });
   const [failReason, setFailReason] = useState<FailReason>('not_home');
   const [failNote, setFailNote] = useState('');
   const [failStopId, setFailStopId] = useState<string | null>(null);
@@ -135,6 +143,18 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
   // Atualiza o "na rua há" a cada minuto
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 60000); return () => clearInterval(t); }, []);
   useEffect(() => { saveRoute(user.id, route); }, [route, user.id]);
+  useEffect(() => { pruneProofs(); }, []);
+
+  // Parada que acabou de virar "entregue" (pelo botão, pelo prédio ou bipando): pede o comprovante.
+  const deliveredBefore = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const now = new Set((route?.stops || []).filter(s => s.status === 'delivered').map(s => s.id));
+    const before = deliveredBefore.current;
+    deliveredBefore.current = now;
+    if (!before || !route || (!routeSettings.askPhoto && !routeSettings.askReceiver)) return;
+    const fresh = route.stops.find(s => s.status === 'delivered' && !before.has(s.id) && !s.proof);
+    if (fresh) setProofStopId(fresh.id);
+  }, [route]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const limit = stopLimitFor(hasRoutesPlan);
   const [tickN, tick] = useState(0);
@@ -183,7 +203,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
       toastSuccess(`${r.added} ${r.added === 1 ? 'parada adicionada' : 'paradas adicionadas'}${m}`);
     }
     setPasteText('');
-    setTyped({ address: '', packages: '1', note: '', code: '' });
+    setTyped({ address: '', packages: '1', note: '', code: '', phone: '' });
     setSheet(null);
   };
 
@@ -304,7 +324,9 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             </div>
           </div>
         )}
+        <button onClick={() => setSheet('proofs')} className="w-full py-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-white font-black flex items-center justify-center gap-2" data-testid="ver-comprovantes-dia"><Camera className="w-5 h-5" /> Ver comprovantes</button>
         <button onClick={() => { setClosed(null); onBack(); }} className="w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black">Voltar ao Início</button>
+        {sheet === 'proofs' && <ProofsListSheet onClose={() => setSheet(null)} />}
       </div>
     );
   }
@@ -349,11 +371,47 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
 
   const deliver = (s: RouteStop) => { setRoute(markDelivered(route, s.id)); if (selectedId === s.id) setSelectedId(null); };
 
+  const proofStop = proofStopId ? route.stops.find(s => s.id === proofStopId) : undefined;
+  const contactStop = contactStopId ? route.stops.find(s => s.id === contactStopId) : undefined;
+
+  const saveProofFor = async (s: RouteStop, proof: NonNullable<RouteStop['proof']>, photo: Blob | null) => {
+    setProofStopId(null);
+    const key = proofKey(route.id, s.id);
+    let p = proof;
+    try {
+      const old = photo ? null : await getProof(key);
+      await saveProof({
+        key, at: proof.at, routeDate: route.date, client: route.client,
+        address: s.address, receivedText: receivedText(proof) || undefined,
+        phone: stopContact(s).phone, contactName: s.contactName,
+        photo: photo || old?.photo,
+      });
+    } catch {
+      if (photo) toastError('Não deu para guardar a foto neste celular.');
+      p = { ...proof, photo: undefined };
+    }
+    setRoute(r => (r ? setProof(r, s.id, p) : r));
+  };
+
+  const sendArriving = (s: RouteStop) => {
+    const c = stopContact(s);
+    const e = eta(s.id);
+    const minutes = e ? (e.getTime() - Date.now()) / 60000 : null;
+    sendWhatsApp(c.phone, arrivingMessage(routeSettings.arrivingTemplate, { name: c.name, client: route.client, address: c.label ? `${s.address} ${c.label}` : s.address, minutes }));
+  };
+
+  const sendProof = async (s: RouteStop) => {
+    let photo: Blob | null | undefined = null;
+    try { photo = (await getProof(proofKey(route.id, s.id)))?.photo; } catch { /* ok */ }
+    sendWhatsApp(stopContact(s).phone, proofMessage(s, route.client, s.contactName), photo);
+  };
+
   const stopCard = (s: RouteStop, isNext: boolean) => {
     const units = s.units?.length ? s.units : null;
     const left = units ? units.filter(u => !u.delivered).length : 0;
     const someDone = units ? units.some(u => u.delivered) : false;
     const e = eta(s.id);
+    const contact = stopContact(s);
     return (
       <div className="bg-white dark:bg-slate-900 rounded-3xl border-2 border-brand dark:border-blue-500 p-5" data-testid="proxima-parada">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -363,6 +421,9 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
         </div>
         <p className="text-lg font-black text-slate-800 dark:text-white mt-2 leading-snug">{s.address}</p>
         <p className="text-sm text-slate-500">{s.area ? `${s.area} · ` : ''}{s.packages} {s.packages === 1 ? 'pacote' : 'pacotes'} {!units && <Codes codes={allCodes(s)} />}</p>
+        {contact.phone && (
+          <button onClick={() => setContactStopId(s.id)} className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-full" data-testid="telefone-cliente"><Phone className="w-3.5 h-3.5" /> {contact.name ? `${contact.name} · ` : ''}{formatPhone(contact.phone)}{contact.label ? ` · ${contact.label}` : ''}</button>
+        )}
         {s.note && <p className="mt-3 text-sm font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-xl">📝 {s.note}</p>}
         {units && (
           <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800" data-testid="entregas-predio">
@@ -378,6 +439,9 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
           </div>
         )}
         <button onClick={() => openNav(s)} className="mt-4 w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black text-base flex items-center justify-center gap-2" data-testid="botao-ir"><Navigation className="w-5 h-5" /> Ir ({navApp === 'waze' ? 'Waze' : 'Google Maps'})</button>
+        {contact.phone && (
+          <button onClick={() => sendArriving(s)} className="mt-2 w-full py-3.5 rounded-2xl bg-[#25d366] text-white font-black flex items-center justify-center gap-2" data-testid="botao-estou-chegando"><MessageCircle className="w-5 h-5" /> Estou chegando (WhatsApp)</button>
+        )}
         <div className="grid grid-cols-2 gap-2 mt-2">
           {allCodes(s).length > 0 ? (
             <button onClick={() => { setSelectedId(s.id); setScanMode('deliver'); }} className="py-3.5 rounded-2xl bg-emerald-600 text-white font-black flex items-center justify-center gap-1.5" data-testid="botao-bipar-entregar"><ScanBarcode className="w-5 h-5" /> Bipar e entregar</button>
@@ -390,6 +454,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
           <button onClick={() => setNav('waze')} className={navApp === 'waze' ? 'text-brand dark:text-blue-400' : ''}>Waze</button>
           <button onClick={() => setNav('google')} className={navApp === 'google' ? 'text-brand dark:text-blue-400' : ''}>Google Maps</button>
           {allCodes(s).length > 0 && <button onClick={() => deliver(s)} className="text-slate-500" data-testid="botao-entregue">{units && left > 1 ? (someDone ? `Entregar os outros ${left} sem bipar` : `Entregar os ${left} sem bipar`) : 'Entregue sem bipar'}</button>}
+          {!contact.phone && <button onClick={() => setContactStopId(s.id)} className="text-slate-500" data-testid="botao-add-telefone">+ Telefone</button>}
           {!isNext && <button onClick={() => setSelectedId(null)} className="text-slate-500">Voltar para a próxima</button>}
         </div>
       </div>
@@ -409,7 +474,10 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
     <div className="pb-44 md:pb-10 animate-fadeIn md:grid md:grid-cols-[420px_1fr] md:gap-8" data-testid="rota-do-dia">
       <div className="space-y-5">
         <div>
-          <button onClick={onBack} className="flex items-center gap-2 text-sm font-bold text-slate-500 mb-3"><ArrowLeft className="w-4 h-4" /> Início</button>
+          <div className="flex items-center justify-between mb-3">
+            <button onClick={onBack} className="flex items-center gap-2 text-sm font-bold text-slate-500"><ArrowLeft className="w-4 h-4" /> Início</button>
+            <button onClick={() => setSheet('prefs')} className="flex items-center gap-1.5 text-sm font-bold text-slate-500" data-testid="botao-ajustes-rota"><Settings2 className="w-4 h-4" /> Ajustes</button>
+          </div>
           <h1 className="text-3xl font-black text-slate-800 dark:text-white tracking-tight">Minha rota de hoje</h1>
           <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400 mt-1">{route.client} · saiu às {new Date(route.startedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
         </div>
@@ -536,9 +604,16 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
                       <div className="flex-1 min-w-0">
                         <p className={`font-bold text-[15px] leading-snug ${s.status === 'delivered' ? 'text-slate-400 line-through' : 'text-slate-800 dark:text-white'}`}>{s.address}</p>
                         <p className={`text-xs ${s.status === 'delivered' ? 'text-emerald-600' : 'text-amber-600'}`}>
-                          {s.status === 'delivered' ? `Entregue ${s.doneAt ? new Date(s.doneAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}` : `${s.failReason ? FAIL_REASONS[s.failReason].label : ''} · devolver`}
+                          {s.status === 'delivered' ? `Entregue ${s.doneAt ? new Date(s.doneAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''}${s.proof && receivedText(s.proof) ? ` · ${receivedText(s.proof)}` : ''}` : `${s.failReason ? FAIL_REASONS[s.failReason].label : ''} · devolver`}
                         </p>
+                        {s.status === 'delivered' && (
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5">
+                            {(s.proof || stopContact(s).phone) && <button onClick={() => sendProof(s)} className="text-xs font-black text-emerald-600 flex items-center gap-1" data-testid="mandar-comprovante"><Share2 className="w-3.5 h-3.5" /> {s.contactName ? `Mandar comprovante para ${s.contactName.split(/\s+/)[0]}` : 'Mandar comprovante'}</button>}
+                            <button onClick={() => setProofStopId(s.id)} className="text-xs font-bold text-slate-400 flex items-center gap-1" data-testid="editar-comprovante"><Camera className="w-3.5 h-3.5" /> {s.proof ? 'Trocar comprovante' : 'Comprovante'}</button>
+                          </div>
+                        )}
                       </div>
+                      {s.proof?.photo && <ProofThumb proofKey={proofKey(route.id, s.id)} className="w-14 h-14 rounded-xl shrink-0" />}
                       <button onClick={() => setRoute(undoStop(route, s.id))} className="p-1.5 text-slate-300 hover:text-brand" aria-label="Desfazer"><RotateCcw className="w-4 h-4" /></button>
                     </div>
                   ))}
@@ -559,7 +634,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
       {sheet === 'add' && (
         <Sheet onClose={() => setSheet(null)} testId="sheet-adicionar">
           <h2 className="text-xl font-black text-slate-800 dark:text-white">Adicionar paradas</h2>
-          <p className="text-sm text-slate-500 mt-1">Cole uma lista inteira (do WhatsApp, por exemplo), uma parada por linha, ou digite uma por uma. Endereços iguais viram uma parada só, e o código do pacote (BR47, #47) pode vir na mesma linha.</p>
+          <p className="text-sm text-slate-500 mt-1">Cole uma lista inteira (do WhatsApp, por exemplo), uma parada por linha, ou digite uma por uma. Endereços iguais viram uma parada só, e o código do pacote (BR47, #47) e o telefone do cliente podem vir na mesma linha.</p>
           <div className="flex bg-slate-100 dark:bg-slate-800 rounded-xl p-1 mt-4">
             <button onClick={() => setAddMode('paste')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${addMode === 'paste' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}><ClipboardPaste className="w-4 h-4" /> Colar lista</button>
             <button onClick={() => setAddMode('type')} className={`flex-1 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-1.5 ${addMode === 'type' ? 'bg-white dark:bg-slate-900 text-slate-800 dark:text-white shadow' : 'text-slate-500'}`}><Keyboard className="w-4 h-4" /> Digitar</button>
@@ -572,7 +647,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
                   <p className="mt-3 text-sm font-black text-emerald-600">✓ {parsed.length} {parsed.length === 1 ? 'endereço encontrado' : 'endereços encontrados'} · {parsed.reduce((a, p) => a + p.packages, 0)} pacotes</p>
                   <div className="mt-2 max-h-44 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 text-sm" data-testid="previa-colar">
                     {parsed.map((p, i) => (
-                      <div key={i} className="px-3 py-2"><b className="text-slate-700 dark:text-slate-200">{p.address}</b><span className="text-slate-500">{p.area ? ` · ${p.area}` : ''} · {p.packages} {p.packages === 1 ? 'pacote' : 'pacotes'}{p.note ? ` · ${p.note}` : ''}</span> <Codes codes={p.codes || []} /></div>
+                      <div key={i} className="px-3 py-2"><b className="text-slate-700 dark:text-slate-200">{p.address}</b><span className="text-slate-500">{p.area ? ` · ${p.area}` : ''} · {p.packages} {p.packages === 1 ? 'pacote' : 'pacotes'}{p.note ? ` · ${p.note}` : ''}{p.phone ? ` · 📞 ${formatPhone(p.phone)}` : ''}</span> <Codes codes={p.codes || []} /></div>
                     ))}
                   </div>
                 </>
@@ -590,10 +665,20 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
                 <input value={typed.note} onChange={e => setTyped({ ...typed, note: e.target.value })} placeholder="Observação (opcional)" className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white" />
               </div>
               <input value={typed.code} onChange={e => setTyped({ ...typed, code: e.target.value.toUpperCase() })} placeholder="Código do pacote (opcional, ex.: BR47)" className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white font-mono" data-testid="campo-codigo" />
-              <button disabled={typed.address.trim().length < 4} onClick={() => handleAdd([{ address: typed.address.trim(), packages: Math.max(1, Number(typed.packages) || 1), ...(typed.note.trim() ? { note: typed.note.trim() } : {}), ...(typed.code.trim() ? { codes: typed.code.split(/[\s,;]+/).filter(Boolean) } : {}) }])} className="w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black disabled:opacity-40">Adicionar parada</button>
+              <input value={typed.phone} onChange={e => setTyped({ ...typed, phone: e.target.value })} inputMode="tel" placeholder="Telefone do cliente (opcional)" className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white" data-testid="campo-telefone-digitar" />
+              <button disabled={typed.address.trim().length < 4} onClick={() => handleAdd([{ address: typed.address.trim(), packages: Math.max(1, Number(typed.packages) || 1), ...(typed.note.trim() ? { note: typed.note.trim() } : {}), ...(typed.code.trim() ? { codes: typed.code.split(/[\s,;]+/).filter(Boolean) } : {}), ...(cleanPhone(typed.phone) ? { phone: cleanPhone(typed.phone) } : {}) }])} className="w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black disabled:opacity-40">Adicionar parada</button>
             </div>
           )}
         </Sheet>
+      )}
+
+      {sheet === 'prefs' && <RouteSettingsSheet settings={routeSettings} onChange={setRouteSettings} onOpenProofs={() => setSheet('proofs')} onClose={() => setSheet(null)} />}
+      {sheet === 'proofs' && <ProofsListSheet onClose={() => setSheet(null)} />}
+      {contactStop && (
+        <ContactSheet stop={contactStop} onClose={() => setContactStopId(null)} onSave={(phone, name) => { setRoute(setStopContact(route, contactStop.id, phone, name)); setContactStopId(null); }} />
+      )}
+      {proofStop && (
+        <ProofSheet key={proofStop.id} stop={proofStop} position={positionOf(proofStop.id)} settings={routeSettings.askPhoto || routeSettings.askReceiver ? routeSettings : { ...routeSettings, askPhoto: true, askReceiver: true }} onSkip={() => setProofStopId(null)} onSave={(p, photo) => saveProofFor(proofStop, p, photo)} />
       )}
 
       {scanMode && (
@@ -607,6 +692,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             onGo={openNav}
             onShowStop={(id) => setSelectedId(id)}
             onAddStops={addFromScanner}
+            paused={!!proofStop}
           />
         </Suspense>
       )}
