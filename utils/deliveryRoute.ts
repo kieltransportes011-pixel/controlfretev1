@@ -45,6 +45,8 @@ export interface DeliveryRoute {
   startedAt: string; // ISO
   stops: RouteStop[];
   optimizedAt?: string; // última vez que a rota foi ordenada
+  loadedCodes?: string[]; // códigos bipados na hora de carregar o carro
+  scannedCodes?: string[]; // códigos bipados na hora de entregar
 }
 
 // Sem o PRO Entregas: dá para montar a lista e navegar com até 10 paradas.
@@ -188,7 +190,7 @@ export const parsePastedStops = (text: string): ParsedStop[] => {
 
     const address = line.replace(/\s{2,}/g, ' ').replace(/[\s,;–-]+$/, '').trim();
     if (!address) continue;
-    out.push({ address, packages: Math.max(1, Math.min(packages, 999)), ...(note ? { note } : {}), ...(ex.codes.length ? { codes: ex.codes } : {}), ...(area ? { area } : {}) });
+    out.push({ address, packages: Math.max(1, ex.codes.length, Math.min(packages, 999)), ...(note ? { note } : {}), ...(ex.codes.length ? { codes: ex.codes } : {}), ...(area ? { area } : {}) });
   }
   return out;
 };
@@ -497,6 +499,119 @@ export const loadingPlan = (route: DeliveryRoute) => {
 };
 
 export const allCodes = (s: RouteStop) => Array.from(new Set([...(s.codes || []), ...(s.units || []).flatMap(u => u.codes || [])]));
+
+// ---------- Bipar pacote (código de barras) ----------
+
+export type ScanMode = 'load' | 'find' | 'deliver';
+
+export const normalizeCode = (raw: string) => String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+const sameCode = (stored: string, scanned: string) => {
+  const a = normalizeCode(stored);
+  if (!a || !scanned) return false;
+  if (a === scanned) return true;
+  // Etiqueta com prefixo/sufixo a mais (ex.: lista com "BR2412345647", código lido "BR2412345647001")
+  return a.length >= 8 && (scanned.includes(a) || (scanned.length >= 8 && a.includes(scanned)));
+};
+
+export interface CodeMatch { stop: RouteStop; position: number; unit?: StopUnit; zone: LoadZone | null }
+
+// Acha a parada (e o apto, no mesmo prédio) de um código bipado.
+export const matchCode = (route: DeliveryRoute, raw: string): CodeMatch | null => {
+  const code = normalizeCode(raw);
+  if (code.length < 2) return null;
+  const zones = loadZones(route);
+  // Primeiro as pendentes (o mesmo código pode estar numa parada já resolvida)
+  const order = route.stops.map((s, i) => ({ s, i })).sort((a, b) => Number(a.s.status !== 'pending') - Number(b.s.status !== 'pending'));
+  for (const { s, i } of order) {
+    const unit = s.units?.find(u => (u.codes || []).some(c => sameCode(c, code)));
+    if (unit || (s.codes || []).some(c => sameCode(c, code))) return { stop: s, position: i + 1, unit, zone: zones[s.id] ?? null };
+  }
+  return null;
+};
+
+// Guarda o código numa parada (lista sem códigos: "de qual parada é?").
+export const assignCode = (route: DeliveryRoute, stopId: string, raw: string, unitId?: string): DeliveryRoute => {
+  const code = normalizeCode(raw);
+  if (!code) return route;
+  return {
+    ...route,
+    stops: route.stops.map(s => {
+      if (s.id !== stopId) return s;
+      if (unitId && s.units) {
+        const units = s.units.map(u => (u.id === unitId ? { ...u, codes: Array.from(new Set([...(u.codes || []), code])) } : u));
+        return { ...s, units, codes: Array.from(new Set([...(s.codes || []), code])) };
+      }
+      return { ...s, codes: Array.from(new Set([...(s.codes || []), code])) };
+    }),
+  };
+};
+
+// Carregar o carro: quantos pacotes das paradas pendentes já foram bipados.
+export const loadProgress = (route: DeliveryRoute) => {
+  const pending = route.stops.filter(s => s.status === 'pending');
+  const total = pending.reduce((a, s) => a + s.packages, 0);
+  const loaded = new Set(route.loadedCodes || []);
+  let done = 0;
+  for (const s of pending) {
+    const codes = allCodes(s).map(normalizeCode);
+    done += Math.min(s.packages, codes.filter(c => loaded.has(c)).length);
+  }
+  return { loaded: done, total };
+};
+
+export const markLoaded = (route: DeliveryRoute, raw: string): { route: DeliveryRoute; already: boolean } => {
+  const code = normalizeCode(raw);
+  const list = route.loadedCodes || [];
+  if (list.includes(code)) return { route, already: true };
+  return { route: { ...route, loadedCodes: [...list, code] }, already: false };
+};
+
+// Pacotes que ainda não foram bipados no carregamento.
+export const notLoaded = (route: DeliveryRoute) => {
+  const loaded = new Set(route.loadedCodes || []);
+  return route.stops
+    .map((stop, i) => ({ stop, position: i + 1, missing: allCodes(stop).map(normalizeCode).filter(c => !loaded.has(c)) }))
+    .filter(x => x.stop.status === 'pending' && (x.missing.length > 0 || allCodes(x.stop).length === 0));
+};
+
+export type DeliverScanResult =
+  | { kind: 'delivered'; route: DeliveryRoute; stop: RouteStop; unit?: StopUnit } // a parada inteira ficou entregue
+  | { kind: 'partial'; route: DeliveryRoute; stop: RouteStop; unit?: StopUnit; scanned: number; total: number }
+  | { kind: 'already'; route: DeliveryRoute; stop: RouteStop }
+  | { kind: 'other_stop'; route: DeliveryRoute; match: CodeMatch }
+  | { kind: 'unknown'; route: DeliveryRoute };
+
+// Entregar bipando, na parada atual. Quando todos os códigos da parada (ou do apto)
+// foram bipados, marca como entregue sozinho.
+export const scanDeliver = (route: DeliveryRoute, currentStopId: string, raw: string, now: Date = new Date()): DeliverScanResult => {
+  const code = normalizeCode(raw);
+  const m = matchCode(route, code);
+  if (!m) return { kind: 'unknown', route };
+  if (m.stop.id !== currentStopId) return { kind: 'other_stop', route, match: m };
+  const scannedList = route.scannedCodes || [];
+  if (scannedList.includes(code)) return { kind: 'already', route, stop: m.stop };
+  let r: DeliveryRoute = { ...route, scannedCodes: [...scannedList, code] };
+  const scanned = new Set(r.scannedCodes);
+  const isScanned = (codes: string[] | undefined) => (codes || []).length > 0 && (codes || []).every(c => scanned.has(normalizeCode(c)) || [...scanned].some(x => sameCode(c, x)));
+  const stop = r.stops.find(s => s.id === m.stop.id)!;
+  if (stop.units?.length) {
+    const unit = m.unit;
+    if (unit && !unit.delivered && isScanned(unit.codes)) r = toggleUnitDelivered(r, stop.id, unit.id, now);
+    const after = r.stops.find(s => s.id === stop.id)!;
+    if (after.status === 'delivered') return { kind: 'delivered', route: r, stop: after, unit };
+    const doneUnits = after.units!.filter(u => u.delivered).length;
+    return { kind: 'partial', route: r, stop: after, unit, scanned: doneUnits, total: after.units!.length };
+  }
+  const codes = stop.codes || [];
+  const got = codes.filter(c => scanned.has(normalizeCode(c)) || [...scanned].some(x => sameCode(c, x))).length;
+  // Todos os códigos bipados e o nº de códigos cobre os pacotes: entregue
+  if (got >= codes.length && codes.length >= stop.packages) {
+    r = markDelivered(r, stop.id, now);
+    return { kind: 'delivered', route: r, stop: r.stops.find(s => s.id === stop.id)! };
+  }
+  return { kind: 'partial', route: r, stop, scanned: got, total: Math.max(stop.packages, codes.length) };
+};
 
 // ---------- Navegação ----------
 

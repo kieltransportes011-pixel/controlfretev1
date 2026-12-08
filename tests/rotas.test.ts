@@ -308,3 +308,50 @@ test('bairro e cidade depois do traço ficam no endereço (não viram observaç�
   assert.deepEqual(t.units!.map(u => u.label), ['apto 12', 'apto 34', 'bloco B']);
   assert.ok(R.navigationUrl(r.stops[0], 'waze').includes(encodeURIComponent('Guarulhos')));
 });
+
+// ---------- Bipar pacote ----------
+test('bipar: achar, carregar, entregar, pacote errado e código novo', () => {
+  const list = R.parsePastedStops([
+    'Rua A, 10 BR2412345601',
+    'Rua Augusta, 1500 apto 12 BR40',
+    'Rua Augusta, 1500 apto 34 - 2 pct BR41 BR42',
+    'Rua B, 20 - 2 pct BR2412345602',
+    'Rua C, 30',
+  ].join('\n'));
+  let r = R.addStops(R.newRoute(), list, 75).route;
+  const [a, aug, b, c] = r.stops;
+  // Achar (código lido com sujeira e minúsculas)
+  assert.equal(R.matchCode(r, ' br-2412345601 ')!.position, 1);
+  assert.equal(R.matchCode(r, 'BR41')!.unit!.label, 'apto 34');
+  assert.equal(R.matchCode(r, 'XYZ999'), null);
+  // Carregar
+  assert.deepEqual(R.loadProgress(r), { loaded: 0, total: 7 });
+  let l = R.markLoaded(r, 'BR2412345601'); r = l.route;
+  assert.equal(R.markLoaded(r, 'br2412345601').already, true);
+  r = R.markLoaded(r, 'BR41').route;
+  assert.deepEqual(R.loadProgress(r), { loaded: 2, total: 7 });
+  assert.equal(R.notLoaded(r).length, 3, 'Augusta (faltam BR40 e BR42), B e C (sem código)');
+  // Entregar: pacote de outra parada
+  const wrong = R.scanDeliver(r, a.id, 'BR40');
+  assert.equal(wrong.kind, 'other_stop');
+  // Entregar: parada simples com 1 código
+  let d = R.scanDeliver(r, a.id, 'BR2412345601'); r = d.route;
+  assert.equal(d.kind, 'delivered');
+  assert.equal(R.scanDeliver(r, a.id, 'BR2412345601').kind, 'already');
+  // Prédio: apto 12 (1 código), apto 34 (2 códigos)
+  d = R.scanDeliver(r, aug.id, 'BR40'); r = d.route;
+  assert.equal(d.kind, 'partial');
+  d = R.scanDeliver(r, aug.id, 'BR41'); r = d.route;
+  assert.equal(d.kind, 'partial');
+  assert.equal(R.scanDeliver(r, aug.id, 'BR41').kind, 'already');
+  d = R.scanDeliver(r, aug.id, 'BR42'); r = d.route;
+  assert.equal(d.kind, 'delivered');
+  // Parada com 2 pacotes e só 1 código: não marca sozinho
+  d = R.scanDeliver(r, b.id, 'BR2412345602'); r = d.route;
+  assert.equal(d.kind, 'partial');
+  // Código novo: guarda na parada C
+  assert.equal(R.scanDeliver(r, c.id, 'BR77').kind, 'unknown');
+  r = R.assignCode(r, c.id, 'br-77');
+  assert.equal(R.matchCode(r, 'BR77')!.stop.id, c.id);
+  assert.equal(R.scanDeliver(r, c.id, 'BR77').kind, 'delivered');
+});
