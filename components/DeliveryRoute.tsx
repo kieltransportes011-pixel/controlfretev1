@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Navigation, Check, Plus, Trash2, Lock, Wand2, RotateCcw, Package, ClipboardPaste, Keyboard, Crown, Loader2, Search, Boxes, Maximize2, Map as MapIcon, List } from 'lucide-react';
+import { ArrowLeft, Navigation, Check, Plus, Trash2, Lock, Wand2, RotateCcw, Package, ClipboardPaste, Keyboard, Crown, Loader2, Search, Boxes, Maximize2, Map as MapIcon, List, ScanBarcode } from 'lucide-react';
 import { AppSettings, Expense, User } from '../types';
 import { supabase } from '../supabase';
 import { formatCurrency } from '../utils';
@@ -12,6 +12,7 @@ import {
   LOAD_ZONE_LABEL,
   MAX_ROUTE_STOPS,
   RouteStop,
+  ScanMode,
   addStops,
   allCodes,
   findPackage,
@@ -62,6 +63,7 @@ interface DeliveryRouteProps {
 }
 
 const RouteMap = lazy(() => import('./RouteMap'));
+const PackageScanner = lazy(() => import('./PackageScanner'));
 
 const Codes: React.FC<{ codes: string[]; max?: number }> = ({ codes, max = 4 }) => (
   codes.length ? (
@@ -99,6 +101,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
   const [customClient, setCustomClient] = useState('');
   const [sheet, setSheet] = useState<null | 'add' | 'fail' | 'close' | 'load' | 'search'>(null);
   const [view, setView] = useState<'list' | 'map'>('list');
+  const [scanMode, setScanMode] = useState<ScanMode | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [searchQ, setSearchQ] = useState('');
   const [loadMode, setLoadMode] = useState<'stop' | 'code'>('stop');
@@ -182,6 +185,18 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
     setPasteText('');
     setTyped({ address: '', packages: '1', note: '', code: '' });
     setSheet(null);
+  };
+
+  // Parada nova vinda do "bipar" (código que não estava na lista)
+  const addFromScanner = (items: ReturnType<typeof parsePastedStops>) => {
+    if (!route) return null;
+    const r = addStops(route, items, limit);
+    if (r.added + r.merged === 0) {
+      toastError(hasRoutesPlan ? `A rota vai até ${MAX_ROUTE_STOPS} paradas.` : `Sem o PRO Entregas a rota vai até ${FREE_ROUTE_STOP_LIMIT} paradas.`);
+      return null;
+    }
+    setRoute(r.route);
+    return r.route;
   };
 
   const openNav = (s: Route['stops'][number]) => window.open(navigationUrl(s, navApp), '_blank');
@@ -364,12 +379,17 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
         )}
         <button onClick={() => openNav(s)} className="mt-4 w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black text-base flex items-center justify-center gap-2" data-testid="botao-ir"><Navigation className="w-5 h-5" /> Ir ({navApp === 'waze' ? 'Waze' : 'Google Maps'})</button>
         <div className="grid grid-cols-2 gap-2 mt-2">
-          <button onClick={() => deliver(s)} className="py-3.5 rounded-2xl bg-emerald-600 text-white font-black flex items-center justify-center gap-1.5" data-testid="botao-entregue"><Check className="w-5 h-5" strokeWidth={3} /> {units && left > 1 ? (someDone ? `Entregar os outros ${left}` : `Entregar os ${left}`) : 'Entregue'}</button>
+          {allCodes(s).length > 0 ? (
+            <button onClick={() => { setSelectedId(s.id); setScanMode('deliver'); }} className="py-3.5 rounded-2xl bg-emerald-600 text-white font-black flex items-center justify-center gap-1.5" data-testid="botao-bipar-entregar"><ScanBarcode className="w-5 h-5" /> Bipar e entregar</button>
+          ) : (
+            <button onClick={() => deliver(s)} className="py-3.5 rounded-2xl bg-emerald-600 text-white font-black flex items-center justify-center gap-1.5" data-testid="botao-entregue"><Check className="w-5 h-5" strokeWidth={3} /> {units && left > 1 ? (someDone ? `Entregar os outros ${left}` : `Entregar os ${left}`) : 'Entregue'}</button>
+          )}
           <button onClick={() => { setFailStopId(s.id); setSheet('fail'); }} className="py-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white font-black" data-testid="botao-nao-entregue">Não entregue</button>
         </div>
         <div className="flex justify-center gap-4 mt-3 text-xs font-bold text-slate-400">
           <button onClick={() => setNav('waze')} className={navApp === 'waze' ? 'text-brand dark:text-blue-400' : ''}>Waze</button>
           <button onClick={() => setNav('google')} className={navApp === 'google' ? 'text-brand dark:text-blue-400' : ''}>Google Maps</button>
+          {allCodes(s).length > 0 && <button onClick={() => deliver(s)} className="text-slate-500" data-testid="botao-entregue">{units && left > 1 ? (someDone ? `Entregar os outros ${left} sem bipar` : `Entregar os ${left} sem bipar`) : 'Entregue sem bipar'}</button>}
           {!isNext && <button onClick={() => setSelectedId(null)} className="text-slate-500">Voltar para a próxima</button>}
         </div>
       </div>
@@ -447,6 +467,12 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             <button onClick={optimize} className="w-full text-left rounded-2xl border border-dashed border-blue-300 dark:border-blue-800 bg-blue-50/60 dark:bg-blue-900/10 p-4 flex items-center gap-3" data-testid="dica-ordenar">
               <MapIcon className="w-6 h-6 text-brand dark:text-blue-400 shrink-0" />
               <span className="text-sm text-slate-700 dark:text-slate-200"><b className="block">Veja a rota no mapa</b>Toque em <b>Ordenar</b>: o app coloca as paradas na melhor ordem, mostra o mapa e o horário de chegada em cada uma.</span>
+            </button>
+          )}
+          {(view === 'list' || !hasMap) && (
+            <button onClick={() => setScanMode(route.stops.some(x => x.status !== 'pending') ? 'deliver' : 'load')} className="w-full rounded-3xl p-4 flex items-center gap-4 text-left text-white bg-gradient-to-br from-slate-900 to-blue-900 shadow-lg" data-testid="botao-bipar">
+              <span className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0"><ScanBarcode className="w-6 h-6" /></span>
+              <span className="flex-1"><b className="block text-lg leading-tight">Bipar pacotes</b><span className="text-sm text-slate-300">Carregar o carro, achar ou entregar com a câmera</span></span>
             </button>
           )}
           {view === 'list' || !hasMap ? <div className="grid grid-cols-3 gap-2" data-testid="ferramentas-rota">
@@ -568,6 +594,21 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             </div>
           )}
         </Sheet>
+      )}
+
+      {scanMode && (
+        <Suspense fallback={<div className="fixed inset-0 z-[80] bg-slate-950" />}>
+          <PackageScanner
+            route={route}
+            setRoute={setRoute}
+            initialMode={scanMode}
+            currentStopId={focus?.id}
+            onClose={() => setScanMode(null)}
+            onGo={openNav}
+            onShowStop={(id) => setSelectedId(id)}
+            onAddStops={addFromScanner}
+          />
+        </Suspense>
       )}
 
       {sheet === 'load' && (
