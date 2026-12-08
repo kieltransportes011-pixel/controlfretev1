@@ -380,7 +380,7 @@ export const PartnersClassic: React.FC<PartnersProps> = ({ user, onBack }) => {
                             </div>
                             <div>
                                 <h3 className="font-bold text-base-text dark:text-white">Qual é o seu WhatsApp?</h3>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">Para a equipe Control Frete te chamar com o benefício.</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">O parceiro e a equipe Control Frete vão te chamar neste número.</p>
                             </div>
                         </div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 rounded-xl p-3">

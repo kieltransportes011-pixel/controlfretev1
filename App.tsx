@@ -35,6 +35,7 @@ import { Support } from './components/Support';
 import { Partners } from './components/Partners';
 import { PartnerSignup } from './components/PartnerSignup';
 import { CheckPartnerCode } from './components/CheckPartnerCode';
+import { PartnerPortal } from './components/PartnerPortal';
 import { PartnersClassic } from './components/PartnersClassic';
 import { partnersV2Enabled } from './utils/partners';
 import { MandatoryNoticeModal } from './components/MandatoryNoticeModal';
@@ -1020,6 +1021,10 @@ Obs: ${of.description || 'Sem observações'}`;
     return <PartnerSignup onBack={() => { window.location.href = '/'; }} />;
   }
   // Página "Conferir código" do parceiro: pública, abre para qualquer pessoa.
+  // Portal do Parceiro: tem o próprio login. Por enquanto só admin usa (ver PartnerPortal).
+  if (location.pathname === '/parceiro') {
+    return <PartnerPortal user={currentUser} />;
+  }
   if (location.pathname === '/conferir-codigo') {
     return <CheckPartnerCode onBack={() => { window.location.href = '/'; }} />;
   }

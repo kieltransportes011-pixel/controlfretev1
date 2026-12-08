@@ -177,6 +177,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
     const [applications, setApplications] = useState<PartnerApplication[] | null>(null);
     const [editingApplication, setEditingApplication] = useState<PartnerApplication | null>(null);
     const [isSavingApplication, setIsSavingApplication] = useState(false);
+    // Acesso ao Portal do Parceiro (e-mails liberados para o parceiro em edição).
+    const [portalMembers, setPortalMembers] = useState<{ id: string; email: string; status: string }[] | null>(null);
+    const [portalEmail, setPortalEmail] = useState('');
+    const [portalBusy, setPortalBusy] = useState(false);
     // Pedido que originou o parceiro que está sendo criado (para marcar "Virou parceiro").
     const [applicationForPartner, setApplicationForPartner] = useState<string | null>(null);
     const [isReprocessingPayments, setIsReprocessingPayments] = useState(false);
@@ -619,6 +623,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
         } finally {
             setIsSavingLead(false);
         }
+    };
+
+    const loadPortalMembers = async (partnerId: string) => {
+        const { data, error } = await supabase.from('partner_members').select('id, email, status').eq('partner_id', partnerId).neq('status', 'removido').order('created_at');
+        setPortalMembers(error ? null : (data || []));
+    };
+
+    React.useEffect(() => {
+        setPortalEmail('');
+        if (editingPartner?.id) loadPortalMembers(editingPartner.id); else setPortalMembers(null);
+    }, [editingPartner?.id]);
+
+    const handleInvitePortal = async () => {
+        const email = portalEmail.trim().toLowerCase();
+        if (!editingPartner?.id || !/^\S+@\S+\.\S+$/.test(email)) { toastError('Digite um e-mail válido.'); return; }
+        setPortalBusy(true);
+        const { error } = await supabase.from('partner_members').upsert(
+            { partner_id: editingPartner.id, email, status: 'convidado', user_id: null, updated_at: new Date().toISOString() },
+            { onConflict: 'partner_id,email' }
+        );
+        setPortalBusy(false);
+        if (error) { toastError(`Erro ao liberar acesso: ${error.message}`); return; }
+        setPortalEmail('');
+        loadPortalMembers(editingPartner.id);
+        toastSuccess('Acesso liberado. Mande o link controlfrete.com.br/parceiro para o parceiro criar a senha.');
+    };
+
+    const handleRemovePortal = async (memberId: string) => {
+        if (!editingPartner?.id) return;
+        if (!(await confirmDialog({ message: 'Tirar o acesso deste e-mail ao portal?', danger: true }))) return;
+        const { error } = await supabase.from('partner_members').update({ status: 'removido', updated_at: new Date().toISOString() }).eq('id', memberId);
+        if (error) { toastError(`Erro: ${error.message}`); return; }
+        loadPortalMembers(editingPartner.id);
     };
 
     const handleSaveApplication = async () => {
@@ -2015,6 +2052,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
                                     onChange={e => setEditingPartner({ ...editingPartner, state: e.target.value.toUpperCase() })}
                                 />
                             </div>
+                            {editingPartner.id && (
+                                <div className="border border-white/10 rounded-md p-3 space-y-2" data-testid="acesso-portal">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[10px] uppercase font-bold text-slate-400">Acesso ao Portal do Parceiro</p>
+                                        <a href={`/parceiro?p=${editingPartner.id}`} target="_blank" rel="noreferrer" className="text-[10px] uppercase font-bold text-blue-400 hover:underline">Abrir portal</a>
+                                    </div>
+                                    {portalMembers === null ? (
+                                        <p className="text-[11px] text-slate-500">O acesso aparece aqui depois que o portal for criado no banco.</p>
+                                    ) : (<>
+                                        {portalMembers.map(m => (
+                                            <div key={m.id} className="flex items-center justify-between gap-2 text-xs bg-[#0B1F33] rounded-md px-3 py-2">
+                                                <span className="text-white truncate">{m.email}</span>
+                                                <span className="flex items-center gap-2 shrink-0">
+                                                    <span className={`text-[9px] font-bold px-2 py-0.5 border rounded-sm uppercase ${m.status === 'ativo' ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-amber-500/10 text-amber-400 border-amber-500/20'}`}>{m.status === 'ativo' ? 'Já entrou' : 'Convidado'}</span>
+                                                    <button onClick={() => handleRemovePortal(m.id)} className="text-[10px] uppercase font-bold text-red-400 hover:text-red-300">Tirar</button>
+                                                </span>
+                                            </div>
+                                        ))}
+                                        <div className="flex gap-2">
+                                            <input
+                                                type="email"
+                                                className="flex-1 bg-[#0B1F33] border border-white/10 p-2.5 text-xs text-white outline-none focus:border-blue-500 rounded-md"
+                                                placeholder="E-mail do parceiro"
+                                                value={portalEmail}
+                                                onChange={e => setPortalEmail(e.target.value)}
+                                            />
+                                            <button onClick={handleInvitePortal} disabled={portalBusy} className="px-3 bg-blue-600 text-white text-[10px] uppercase font-bold rounded-md hover:bg-blue-500 disabled:opacity-50">Liberar</button>
+                                        </div>
+                                        <p className="text-[10px] text-slate-500">O parceiro entra em controlfrete.com.br/parceiro, toca em "Primeiro acesso" e cria a senha com este e-mail.</p>
+                                    </>)}
+                                </div>
+                            )}
                             <div className="flex gap-4">
                                 <label className="flex items-center gap-2 cursor-pointer">
                                     <input
