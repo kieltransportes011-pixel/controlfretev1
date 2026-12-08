@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle, Handshake, Loader2, Search, XCircle } from 'lucide-react';
 import { supabase } from '../supabase';
+import { brandLogo } from '../utils/christmasLogo';
 
 // Página pública "Conferir código" (/conferir-codigo): o parceiro digita o
 // código CF-XXXXX que o motorista mostrou e vê se ele é usuário do Control Frete.
@@ -37,7 +38,7 @@ export const CheckPartnerCode: React.FC<{ onBack?: () => void }> = ({ onBack }) 
             <header className="bg-[#0B1F33] text-white">
                 <div className="max-w-md mx-auto px-5 pt-5 pb-12">
                     <button onClick={onBack} className="flex items-center gap-2">
-                        <img src="/logo-symbol.png" alt="" className="h-8 w-auto object-contain" />
+                        <img src={brandLogo('/logo-symbol.png')} alt="" className="h-8 w-auto object-contain" />
                         <span className="font-black tracking-tight">Control Frete</span>
                     </button>
                     <div className="mt-8 flex items-center gap-2 text-pink-300 text-[11px] font-black uppercase tracking-widest">
