@@ -774,10 +774,12 @@ export interface RouteSettings {
   askPhoto: boolean; // abre a câmera depois do "Entregue"
   askReceiver: boolean; // pergunta quem recebeu
   arrivingTemplate: string; // mensagem do "Estou chegando"
+  autopilot: boolean; // depois de resolver uma parada, abre o Waze na próxima sozinho
+  autopilotDelay: 0 | 5 | 10; // segundos para dar tempo de cancelar
 }
 
 export const DEFAULT_ARRIVING_TEMPLATE = 'Olá, {nome}! Aqui é o entregador da {plataforma}. Estou chegando com o seu pacote na {endereço}, {tempo}.';
-export const DEFAULT_ROUTE_SETTINGS: RouteSettings = { askPhoto: true, askReceiver: true, arrivingTemplate: DEFAULT_ARRIVING_TEMPLATE };
+export const DEFAULT_ROUTE_SETTINGS: RouteSettings = { askPhoto: true, askReceiver: true, arrivingTemplate: DEFAULT_ARRIVING_TEMPLATE, autopilot: false, autopilotDelay: 5 };
 
 export const loadRouteSettings = (userId: string): RouteSettings => {
   try {
@@ -845,4 +847,20 @@ export const proofMessage = (s: RouteStop, client: string, name?: string) => {
   const first = name?.trim().split(/\s+/)[0];
   const rec = receivedText(s.proof);
   return `Olá${first ? `, ${first}` : ''}! Seu pacote da ${client} foi entregue${hora ? ` às ${hora}` : ''} na ${s.address}.${rec ? ` ${rec}.` : ''}`;
+};
+
+// Piloto automático: alguma parada foi resolvida agora? (entregue, não entregue ou "ninguém em casa")
+// Compara a "assinatura" de antes com a de agora. Desfazer não conta.
+export const stopsSignature = (route: DeliveryRoute | null) =>
+  Object.fromEntries((route?.stops || []).map(s => [s.id, `${s.status}:${s.attempts}`]));
+
+export const resolvedSince = (before: Record<string, string>, route: DeliveryRoute | null) => {
+  for (const s of route?.stops || []) {
+    const prev = before[s.id];
+    if (!prev) continue;
+    const [st, att] = prev.split(':');
+    if (st === 'pending' && s.status !== 'pending') return s.id;
+    if (s.attempts > Number(att)) return s.id;
+  }
+  return null;
 };

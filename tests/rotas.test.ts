@@ -411,3 +411,19 @@ test('mensagem "Estou chegando" e comprovante', () => {
   assert.equal(R.receivedText({ at: '', receivedBy: 'neighbor' }), 'Recebido pelo vizinho');
   assert.match(R.proofMessage(r.stops[0], 'Shopee', 'Maria'), /^Olá, Maria! Seu pacote da Shopee foi entregue às \d\d:\d\d na Rua XV, 980\. Recebido por João \(porteiro\)\.$/);
 });
+
+test('piloto automático: percebe parada resolvida (e ignora desfazer)', () => {
+  let r = R.addStops(R.newRoute('Shopee'), R.parsePastedStops('Rua A, 1\nRua B, 2\nRua C, 3'), 75).route;
+  const [a, b] = r.stops;
+  let sig = R.stopsSignature(r);
+  r = R.markDelivered(r, a.id);
+  assert.equal(R.resolvedSince(sig, r), a.id);
+  sig = R.stopsSignature(r);
+  r = R.markFailed(r, b.id, 'not_home');
+  assert.equal(R.resolvedSince(sig, r), b.id);
+  sig = R.stopsSignature(r);
+  r = R.undoStop(r, a.id);
+  assert.equal(R.resolvedSince(sig, r), null);
+  assert.equal(R.resolvedSince({}, r), null);
+  assert.equal(R.DEFAULT_ROUTE_SETTINGS.autopilot, false);
+});
