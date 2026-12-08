@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Navigation, Check, Plus, Trash2, Lock, Wand2, RotateCcw, Package, ClipboardPaste, Keyboard, Crown, Loader2, Search, Boxes, Maximize2, Map as MapIcon, List, ScanBarcode, MessageCircle, Phone, Settings2, Camera, Share2 } from 'lucide-react';
-import { AppSettings, Expense, User } from '../types';
+import { ArrowLeft, Navigation, Check, Plus, Trash2, Lock, Wand2, RotateCcw, Package, ClipboardPaste, Keyboard, Crown, Loader2, Search, Boxes, Maximize2, Map as MapIcon, List, ScanBarcode, MessageCircle, Phone, Settings2, Camera, Share2, BarChart3 } from 'lucide-react';
+import { AppSettings, Expense, Freight, User } from '../types';
 import { supabase } from '../supabase';
 import { formatCurrency } from '../utils';
 import { useToast } from '../contexts/ToastContext';
@@ -70,6 +70,7 @@ interface DeliveryRouteProps {
   user: User;
   hasRoutesPlan: boolean;
   expenses: Expense[];
+  freights?: Freight[];
   settings: AppSettings;
   onBack: () => void;
   onUpgrade: () => void;
@@ -79,6 +80,7 @@ interface DeliveryRouteProps {
 
 const RouteMap = lazy(() => import('./RouteMap'));
 const PackageScanner = lazy(() => import('./PackageScanner'));
+const WeeklyEarnings = lazy(() => import('./WeeklyEarnings'));
 
 const Codes: React.FC<{ codes: string[]; max?: number }> = ({ codes, max = 4 }) => (
   codes.length ? (
@@ -100,7 +102,7 @@ const parseMoney = (s: string) => {
 const fmtDay = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
 
 
-export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPlan, expenses, onBack, onUpgrade, onCloseDay }) => {
+export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPlan, expenses, freights = [], settings, onBack, onUpgrade, onCloseDay }) => {
   const { success: toastSuccess, error: toastError } = useToast();
   const [route, setRoute] = useState<Route | null>(() => loadRoute(user.id));
   const [clientChoice, setClientChoice] = useState('Shopee');
@@ -109,6 +111,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
   const [routeSettings, setRouteSettingsState] = useState<RouteSettings>(() => loadRouteSettings(user.id));
   const setRouteSettings = (s: RouteSettings) => { setRouteSettingsState(s); saveRouteSettings(user.id, s); };
   const [proofStopId, setProofStopId] = useState<string | null>(null);
+  const [showWeek, setShowWeek] = useState(false);
   const [contactStopId, setContactStopId] = useState<string | null>(null);
   const [view, setView] = useState<'list' | 'map'>('list');
   const [scanMode, setScanMode] = useState<ScanMode | null>(null);
@@ -322,6 +325,15 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
     setCloseKm('');
   };
 
+  // ---------- Ganhos da semana ----------
+  if (showWeek) {
+    return (
+      <Suspense fallback={<div className="h-64 rounded-3xl bg-slate-100 dark:bg-slate-800 animate-pulse" />}>
+        <WeeklyEarnings freights={freights} expenses={expenses} settings={settings} driverName={user.name} onBack={() => setShowWeek(false)} />
+      </Suspense>
+    );
+  }
+
   // ---------- Dia fechado ----------
   if (closed) {
     return (
@@ -355,6 +367,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
             </div>
           </div>
         )}
+        <button onClick={() => setShowWeek(true)} className="w-full py-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-white font-black flex items-center justify-center gap-2" data-testid="ver-semana-dia"><BarChart3 className="w-5 h-5" /> Ver ganhos da semana</button>
         <button onClick={() => setSheet('proofs')} className="w-full py-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-white font-black flex items-center justify-center gap-2" data-testid="ver-comprovantes-dia"><Camera className="w-5 h-5" /> Ver comprovantes</button>
         <button onClick={() => { setClosed(null); onBack(); }} className="w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black">Voltar ao Início</button>
         {sheet === 'proofs' && <ProofsListSheet onClose={() => setSheet(null)} />}
@@ -383,6 +396,10 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
           )}
           <button onClick={start} className="mt-5 w-full py-4 rounded-2xl bg-brand dark:bg-blue-600 text-white font-black text-base">Começar rota</button>
         </div>
+        <button onClick={() => setShowWeek(true)} className="w-full text-left bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 p-4 flex items-center gap-3" data-testid="botao-ganhos-semana">
+          <span className="w-11 h-11 rounded-2xl bg-blue-50 dark:bg-blue-900/30 text-brand dark:text-blue-400 flex items-center justify-center shrink-0"><BarChart3 className="w-5 h-5" /></span>
+          <span className="flex-1"><b className="block text-slate-800 dark:text-white">Ganhos da semana</b><span className="text-sm text-slate-500">Pacotes por dia, por pacote, por hora e PDF para conferir</span></span>
+        </button>
         {!hasRoutesPlan && (
           <div className="rounded-2xl border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-900/20 p-4 text-sm text-slate-700 dark:text-slate-200" data-testid="rota-aviso-plano">
             <p className="font-black flex items-center gap-2"><Crown className="w-4 h-4 text-brand dark:text-blue-400" /> Seu plano: até {FREE_ROUTE_STOP_LIMIT} paradas por rota</p>
@@ -507,7 +524,10 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
         <div>
           <div className="flex items-center justify-between mb-3">
             <button onClick={onBack} className="flex items-center gap-2 text-sm font-bold text-slate-500"><ArrowLeft className="w-4 h-4" /> Início</button>
-            <button onClick={() => setSheet('prefs')} className="flex items-center gap-1.5 text-sm font-bold text-slate-500" data-testid="botao-ajustes-rota"><Settings2 className="w-4 h-4" /> Ajustes</button>
+            <div className="flex items-center gap-4">
+              <button onClick={() => setShowWeek(true)} className="flex items-center gap-1.5 text-sm font-bold text-slate-500" data-testid="botao-semana-rota"><BarChart3 className="w-4 h-4" /> Semana</button>
+              <button onClick={() => setSheet('prefs')} className="flex items-center gap-1.5 text-sm font-bold text-slate-500" data-testid="botao-ajustes-rota"><Settings2 className="w-4 h-4" /> Ajustes</button>
+            </div>
           </div>
           <h1 className="text-3xl font-black text-slate-800 dark:text-white tracking-tight">Minha rota de hoje</h1>
           <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400 mt-1">{route.client} · saiu às {new Date(route.startedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
