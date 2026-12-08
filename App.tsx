@@ -1019,8 +1019,8 @@ Obs: ${of.description || 'Sem observações'}`;
   if (location.pathname === '/seja-parceiro' && partnersV2Enabled(currentUser?.role)) {
     return <PartnerSignup onBack={() => { window.location.href = '/'; }} />;
   }
-  // Página "Conferir código" do parceiro: mesma regra (só admin por enquanto).
-  if (location.pathname === '/conferir-codigo' && partnersV2Enabled(currentUser?.role)) {
+  // Página "Conferir código" do parceiro: pública, abre para qualquer pessoa.
+  if (location.pathname === '/conferir-codigo') {
     return <CheckPartnerCode onBack={() => { window.location.href = '/'; }} />;
   }
 

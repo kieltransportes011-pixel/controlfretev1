@@ -595,7 +595,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
             `Nome: ${lead.user_name || '—'}`,
             leadPhone(lead).phone ? `WhatsApp: ${formatWhatsapp(leadPhone(lead).phone)}` : null,
             lead.user_partner_code ? `Código Control Frete: ${lead.user_partner_code}` : null,
-            lead.user_partner_code && partnersV2Enabled() ? `Conferir código: https://www.controlfrete.com.br/conferir-codigo?c=${lead.user_partner_code}` : null,
+            lead.user_partner_code ? `Conferir código: https://www.controlfrete.com.br/conferir-codigo?c=${lead.user_partner_code}` : null,
         ].filter(Boolean);
         window.open(`https://wa.me/${partner.whatsapp_phone}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
     };
