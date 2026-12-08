@@ -26,6 +26,25 @@ export interface RouteStop {
   units?: StopUnit[]; // mesmo prédio: várias entregas numa parada só
   driveSec?: number; // tempo de carro até esta parada (vem do Ordenar)
   driveM?: number; // distância até esta parada (vem do Ordenar)
+  phone?: string; // telefone do cliente, só números com DDD (ex.: 11987654321)
+  contactName?: string; // nome do cliente (para a mensagem do WhatsApp)
+  proof?: DeliveryProof; // comprovante (foto fica no celular, fora do localStorage)
+}
+
+export type ReceivedBy = 'self' | 'doorman' | 'neighbor' | 'family' | 'left';
+export const RECEIVED_BY_LABEL: Record<ReceivedBy, string> = {
+  self: 'A própria pessoa',
+  doorman: 'Porteiro',
+  neighbor: 'Vizinho',
+  family: 'Familiar',
+  left: 'Deixei no local',
+};
+
+export interface DeliveryProof {
+  at: string; // ISO
+  photo?: boolean; // tem foto guardada no celular
+  receivedBy?: ReceivedBy;
+  receiverName?: string;
 }
 
 // Uma entrega dentro de uma parada com várias (ex.: apto 12, apto 34).
@@ -36,6 +55,7 @@ export interface StopUnit {
   codes?: string[];
   note?: string;
   delivered?: boolean;
+  phone?: string;
 }
 
 export interface DeliveryRoute {
@@ -73,7 +93,7 @@ export const localDateKey = (d: Date = new Date()) => {
 
 // ---------- Colar lista ----------
 
-export interface ParsedStop { address: string; packages: number; note?: string; codes?: string[]; area?: string }
+export interface ParsedStop { address: string; packages: number; note?: string; codes?: string[]; area?: string; phone?: string }
 
 // Endereço completo para o Google e o Waze (rua + bairro/cidade).
 export const fullAddress = (s: { address: string; area?: string }) => (s.area ? `${s.address}, ${s.area}` : s.address);
@@ -107,6 +127,34 @@ export const extractCodes = (line: string) => {
   rest = rest.replace(PREFIX_CODE_RE, (m) => { codes.push(m.toUpperCase()); return ' '; });
   rest = rest.replace(/\(\s*\)/g, ' ').replace(/\s{2,}/g, ' ').trim();
   return { codes: Array.from(new Set(codes)), rest };
+};
+
+// Telefone do cliente na linha: "(11) 98765-4321", "11 98765 4321", "+55 11 987654321", "tel: 1198765-4321".
+// Precisa de DDD (2 dígitos) + 8 ou 9 dígitos. CEP (00000-000) e código de pacote não entram.
+const PHONE_RE = /(?:\b(?:tel|fone|telefone|cel|celular|whats(?:app)?|zap)\b\.?:?\s*)?(?<![\w#])(?:\+?55[\s.-]?)?\(?([1-9]\d)\)?[\s.-]?(9?\d{4})[\s.-]?(\d{4})(?![\w-])/i;
+
+export const extractPhone = (line: string) => {
+  const m = line.match(PHONE_RE);
+  if (!m || m.index === undefined) return { rest: line };
+  const phone = `${m[1]}${m[2]}${m[3]}`;
+  const rest = (line.slice(0, m.index) + ' ' + line.slice(m.index + m[0].length))
+    .replace(/\(\s*\)/g, ' ').replace(/([-–])\s+[-–](?=\s|$)/g, '$1').replace(/\s+[-–]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+  return { phone, rest };
+};
+
+// Só números com DDD (10 ou 11 dígitos), sem o 55. Devolve undefined se não parecer telefone.
+export const cleanPhone = (raw: string) => {
+  let d = String(raw || '').replace(/\D/g, '');
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d.length === 10 || d.length === 11 ? d : undefined;
+};
+
+export const formatPhone = (d?: string) => {
+  if (!d) return '';
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return d;
 };
 
 // Complemento: "apto 32", "bloco B", "casa 2"... (o que diferencia entregas no mesmo prédio)
@@ -152,6 +200,8 @@ export const parsePastedStops = (text: string): ParsedStop[] => {
     line = line.replace(/^[•*\-–]\s+/, '');
     if (!/[a-zà-ú]{2,}/i.test(line)) continue; // linha sem endereço (só número, emoji...)
 
+    const ph = extractPhone(line);
+    line = ph.rest;
     const ex = extractCodes(line);
     line = ex.rest;
     let packages = 1;
@@ -190,7 +240,7 @@ export const parsePastedStops = (text: string): ParsedStop[] => {
 
     const address = line.replace(/\s{2,}/g, ' ').replace(/[\s,;–-]+$/, '').trim();
     if (!address) continue;
-    out.push({ address, packages: Math.max(1, ex.codes.length, Math.min(packages, 999)), ...(note ? { note } : {}), ...(ex.codes.length ? { codes: ex.codes } : {}), ...(area ? { area } : {}) });
+    out.push({ address, packages: Math.max(1, ex.codes.length, Math.min(packages, 999)), ...(note ? { note } : {}), ...(ex.codes.length ? { codes: ex.codes } : {}), ...(area ? { area } : {}), ...(ph.phone ? { phone: ph.phone } : {}) });
   }
   return out;
 };
@@ -212,11 +262,12 @@ export const makeStop = (p: ParsedStop): RouteStop => ({
   ...(p.note ? { note: p.note } : {}),
   ...(p.codes?.length ? { codes: p.codes } : {}),
   ...(p.area ? { area: p.area } : {}),
+  ...(p.phone ? { phone: p.phone } : {}),
   status: 'pending',
   attempts: 0,
 });
 
-const unitFrom = (p: { address: string; packages: number; note?: string; codes?: string[] }, n: number): StopUnit => {
+const unitFrom = (p: { address: string; packages: number; note?: string; codes?: string[]; phone?: string }, n: number): StopUnit => {
   const { complement } = splitComplement(p.address);
   return {
     id: rid(),
@@ -224,6 +275,7 @@ const unitFrom = (p: { address: string; packages: number; note?: string; codes?:
     packages: p.packages,
     ...(p.codes?.length ? { codes: p.codes } : {}),
     ...(p.note && complement ? { note: p.note } : {}),
+    ...(p.phone ? { phone: p.phone } : {}),
   };
 };
 
@@ -238,6 +290,7 @@ const mergeIntoStop = (stop: RouteStop, p: ParsedStop): RouteStop => {
     address: splitComplement(stop.address).base || stop.address,
     note: undefined,
     area: stop.area || p.area,
+    phone: stop.phone || p.phone,
     units: all,
     packages: all.reduce((a, u) => a + u.packages, 0),
     ...(codes.length ? { codes } : { codes: undefined }),
@@ -713,4 +766,83 @@ export const isEntryCardHidden = (userId: string) => {
 };
 export const setEntryCardHidden = (userId: string, hidden: boolean) => {
   try { if (hidden) localStorage.setItem(hideKey(userId), '1'); else localStorage.removeItem(hideKey(userId)); } catch { /* ok */ }
+};
+
+// ---------- Cliente avisado e comprovante ----------
+
+export interface RouteSettings {
+  askPhoto: boolean; // abre a câmera depois do "Entregue"
+  askReceiver: boolean; // pergunta quem recebeu
+  arrivingTemplate: string; // mensagem do "Estou chegando"
+}
+
+export const DEFAULT_ARRIVING_TEMPLATE = 'Olá, {nome}! Aqui é o entregador da {plataforma}. Estou chegando com o seu pacote na {endereço}, {tempo}.';
+export const DEFAULT_ROUTE_SETTINGS: RouteSettings = { askPhoto: true, askReceiver: true, arrivingTemplate: DEFAULT_ARRIVING_TEMPLATE };
+
+export const loadRouteSettings = (userId: string): RouteSettings => {
+  try {
+    const raw = localStorage.getItem(`cf_route_settings_${userId}`);
+    return raw ? { ...DEFAULT_ROUTE_SETTINGS, ...JSON.parse(raw) } : DEFAULT_ROUTE_SETTINGS;
+  } catch { return DEFAULT_ROUTE_SETTINGS; }
+};
+export const saveRouteSettings = (userId: string, s: RouteSettings) => {
+  try { localStorage.setItem(`cf_route_settings_${userId}`, JSON.stringify(s)); } catch { /* ok */ }
+};
+
+// Para quem vai o "Estou chegando": a parada ou, no mesmo prédio, a próxima entrega com telefone.
+export const stopContact = (s: RouteStop): { phone?: string; name?: string; label?: string } => {
+  if (s.units?.length) {
+    const u = s.units.find(x => !x.delivered && x.phone) || s.units.find(x => x.phone);
+    if (u) return { phone: u.phone, name: s.contactName, label: u.label };
+  }
+  return { phone: s.phone, name: s.contactName };
+};
+
+export const setStopContact = (route: DeliveryRoute, stopId: string, phone: string | undefined, name: string | undefined): DeliveryRoute => ({
+  ...route,
+  stops: route.stops.map(s => (s.id === stopId ? { ...s, phone: phone || undefined, contactName: name?.trim() || undefined } : s)),
+});
+
+export const setProof = (route: DeliveryRoute, stopId: string, proof: DeliveryProof | undefined): DeliveryRoute => ({
+  ...route,
+  stops: route.stops.map(s => (s.id === stopId ? { ...s, proof } : s)),
+});
+
+export const arrivingMessage = (
+  template: string,
+  v: { name?: string; client: string; address: string; minutes?: number | null },
+) => {
+  let t = template || DEFAULT_ARRIVING_TEMPLATE;
+  const name = v.name?.trim().split(/\s+/)[0];
+  if (!name) t = t.replace(/,?\s*\{nome\}/g, '');
+  const tempo = v.minutes && v.minutes > 0 ? `em uns ${Math.max(2, Math.round(v.minutes))} minutos` : 'em instantes';
+  return t
+    .replace(/\{nome\}/g, name || '')
+    .replace(/\{plataforma\}/g, v.client)
+    .replace(/\{endere[çc]o\}/g, v.address)
+    .replace(/\{tempo\}/g, tempo)
+    .replace(/\{minutos\}/g, String(Math.max(2, Math.round(v.minutes || 5))))
+    .replace(/\s+([!,.])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+};
+
+export const whatsappUrl = (phone: string | undefined, text: string) =>
+  `https://wa.me/${phone ? `55${phone}` : ''}?text=${encodeURIComponent(text)}`;
+
+export const receivedText = (p?: DeliveryProof) => {
+  if (!p?.receivedBy && !p?.receiverName) return '';
+  const who = p.receivedBy ? RECEIVED_BY_LABEL[p.receivedBy] : '';
+  if (p.receivedBy === 'left') return p.receiverName ? `Deixado no local (${p.receiverName})` : 'Deixado no local';
+  if (p.receivedBy === 'self') return p.receiverName ? `Recebido por ${p.receiverName}` : 'Recebido pela própria pessoa';
+  if (p.receiverName) return `Recebido por ${p.receiverName}${who ? ` (${who.toLowerCase()})` : ''}`;
+  return `Recebido pelo ${who.toLowerCase()}`;
+};
+
+export const proofMessage = (s: RouteStop, client: string, name?: string) => {
+  const at = s.proof?.at || s.doneAt;
+  const hora = at ? new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  const first = name?.trim().split(/\s+/)[0];
+  const rec = receivedText(s.proof);
+  return `Olá${first ? `, ${first}` : ''}! Seu pacote da ${client} foi entregue${hora ? ` às ${hora}` : ''} na ${s.address}.${rec ? ` ${rec}.` : ''}`;
 };

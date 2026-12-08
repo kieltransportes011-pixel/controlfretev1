@@ -33,6 +33,7 @@ interface Props {
   onGo: (s: RouteStop) => void;
   onShowStop: (id: string) => void;
   onAddStops: (items: ParsedStop[]) => DeliveryRoute | null; // devolve a rota nova
+  paused?: boolean; // outra tela por cima (ex.: comprovante): não lê códigos
 }
 
 type Result =
@@ -61,7 +62,7 @@ const beep = () => {
   } catch { /* ok */ }
 };
 
-export const PackageScanner: React.FC<Props> = ({ route, setRoute, initialMode, currentStopId, onClose, onGo, onShowStop, onAddStops }) => {
+export const PackageScanner: React.FC<Props> = ({ route, setRoute, initialMode, currentStopId, onClose, onGo, onShowStop, onAddStops, paused }) => {
   const [mode, setMode] = useState<ScanMode>(initialMode);
   const [result, setResult] = useState<Result | null>(null);
   const [camError, setCamError] = useState<string | null>(null);
@@ -78,7 +79,7 @@ export const PackageScanner: React.FC<Props> = ({ route, setRoute, initialMode, 
   state.current.route = route;
   state.current.mode = mode;
   state.current.deliverId = deliverId;
-  state.current.paused = !!result && (result.type === 'choose' || result.type === 'new' || result.type === 'unknown') || typing;
+  state.current.paused = !!result && (result.type === 'choose' || result.type === 'new' || result.type === 'unknown') || typing || !!paused;
 
   const deliverStop = deliverId ? route.stops.find(s => s.id === deliverId) : undefined;
   const progress = useMemo(() => loadProgress(route), [route]);
