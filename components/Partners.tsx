@@ -226,7 +226,7 @@ export const Partners: React.FC<PartnersProps> = ({ user, onBack }) => {
     const handleTalkToPartner = (partner: Partner) => {
         if (!partner.whatsapp_phone) return;
         const codeSuffix = user.partner_code ? ` (código ${user.partner_code})` : '';
-        const checkLine = user.partner_code && partnersV2Enabled() ? `\n\nConfira meu código: ${CHECK_CODE_URL}?c=${user.partner_code}` : '';
+        const checkLine = user.partner_code ? `\n\nConfira meu código: ${CHECK_CODE_URL}?c=${user.partner_code}` : '';
         const message = `Olá! Sou usuário do Control Frete${codeSuffix} e gostaria de utilizar o benefício oferecido pelo Control Frete Parceiros.${checkLine}`;
         window.open(`https://wa.me/${partner.whatsapp_phone}?text=${encodeURIComponent(message)}`, '_blank');
     };
