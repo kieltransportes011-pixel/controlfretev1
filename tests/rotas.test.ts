@@ -282,3 +282,29 @@ test('ordenar: tempo de carro até cada parada e ponto de partida', () => {
   assert.equal(p.meters, 2500);
   assert.ok(O.FIELD_MASK.includes('routes.legs.duration'));
 });
+
+test('bairro e cidade depois do traço ficam no endereço (não viram observação)', () => {
+  const list = R.parsePastedStops([
+    'Av. Paulo Faccini, 1200 - Macedo, Guarulhos - SP BR2401',
+    'Rua Dom Pedro II, 250 - Centro, Guarulhos - SP - 2 pct',
+    'Av. Tiradentes, 1500 apto 12 - Bom Clima, Guarulhos - SP',
+    'Av. Tiradentes, 1500 - apto 34 - Bom Clima, Guarulhos - SP - 3 pct',
+    'Av. Tiradentes, 1500 - bloco B - deixar na portaria',
+    'Rua A, 5 - Portão azul, tocar a campainha',
+    'Rua B, 9 - SP, 07000-000',
+  ].join('\n'));
+  assert.deepEqual(list[0], { address: 'Av. Paulo Faccini, 1200', packages: 1, codes: ['BR2401'], area: 'Macedo, Guarulhos - SP' });
+  assert.equal(list[1].area, 'Centro, Guarulhos - SP');
+  assert.equal(list[1].packages, 2);
+  assert.equal(list[1].note, undefined);
+  assert.equal(list[3].address, 'Av. Tiradentes, 1500 – apto 34');
+  assert.equal(list[4].note, 'deixar na portaria');
+  assert.equal(list[5].note, 'Portão azul, tocar a campainha');
+  assert.equal(list[6].area, 'SP, 07000-000');
+  const r = R.addStops(R.newRoute(), list, 75).route;
+  assert.equal(r.stops.length, 5, 'os 3 da Tiradentes viram 1');
+  const t = r.stops[2];
+  assert.equal(R.fullAddress(t), 'Av. Tiradentes, 1500, Bom Clima, Guarulhos - SP');
+  assert.deepEqual(t.units!.map(u => u.label), ['apto 12', 'apto 34', 'bloco B']);
+  assert.ok(R.navigationUrl(r.stops[0], 'waze').includes(encodeURIComponent('Guarulhos')));
+});
