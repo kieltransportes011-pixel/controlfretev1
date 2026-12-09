@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { Freight, AppSettings } from '../types';
 import { formatCurrency, formatDate } from '../utils';
 import { X, Printer, MessageCircle, Share2, FileDown, Loader2 } from 'lucide-react';
-import { buildReceiptPdf } from '../utils/pdfDocs';
+// O gerador de PDF só é baixado na hora de gerar o recibo.
 import { saveOrShareFile } from '../utils/saveFile';
 import { Button } from './Button';
 
@@ -78,6 +78,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({ freight, settings, o
   const handlePdf = async () => {
     setPdfBusy(true);
     try {
+      const { buildReceiptPdf } = await import('../utils/pdfDocs');
       const blob = await buildReceiptPdf(freight, settings);
       const name = `recibo-${(freight.client || 'frete').normalize('NFD').replace(/[^\w]+/g, '-').toLowerCase()}-${freight.date}.pdf`;
       await saveOrShareFile(blob, name, 'Recibo de frete');
