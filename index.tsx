@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import App from './App';
+import App, { ScreenLoading } from './App';
 import { ToastProvider } from './contexts/ToastContext';
 import { ConfirmProvider } from './contexts/ConfirmContext';
 import { applyChristmasFavicon } from './utils/christmasLogo';
@@ -32,7 +32,9 @@ root.render(
     <BrowserRouter>
       <ToastProvider>
         <ConfirmProvider>
-          <App />
+          <Suspense fallback={<ScreenLoading />}>
+            <App />
+          </Suspense>
         </ConfirmProvider>
       </ToastProvider>
     </BrowserRouter>
