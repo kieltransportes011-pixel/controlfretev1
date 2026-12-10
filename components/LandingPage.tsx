@@ -997,6 +997,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
                     </div>
                     <div className="flex items-center justify-center gap-6 text-sm text-slate-500 mb-4">
                         <a href="/privacy" className="hover:text-white transition-colors">Privacidade</a>
+                        <a href="/termos" className="hover:text-white transition-colors">Termos de Uso</a>
                         <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Play Store</a>
                     </div>
                     <p className="text-xs text-slate-600">© {new Date().getFullYear()} Control Frete. Todos os direitos reservados.</p>
