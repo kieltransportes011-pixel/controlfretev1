@@ -38,6 +38,7 @@ import { WhatsNewModal, WHATS_NEW_VERSION } from './components/WhatsNewModal';
 import { AppTour, shouldAutoOpenTour } from './components/AppTour';
 import type { CloseDayFreight } from './components/DeliveryRoute';
 import { hasRoutesPlan as userHasRoutesPlan, routesFeatureEnabled } from './utils/routesPlan';
+import { scannerFeatureEnabled } from './utils/docScan';
 import { redeemProCoupon } from './components/CouponRedeem';
 import { PENDING_COUPON_KEY, couponErrorMessage, formatDateBR, isValidCouponCode, normalizeCouponCode } from './utils/proCoupons';
 
@@ -63,6 +64,7 @@ const Fleet = lazy(() => import('./components/Fleet').then(m => ({ default: m.Fl
 const MaintenanceLogs = lazy(() => import('./components/MaintenanceLogs').then(m => ({ default: m.MaintenanceLogs })));
 const VehicleDetails = lazy(() => import('./components/VehicleDetails').then(m => ({ default: m.VehicleDetails })));
 const BankAccounts = lazy(() => import('./components/Financial/BankAccounts').then(m => ({ default: m.BankAccounts })));
+const DocumentScanner = lazy(() => import('./components/DocumentScanner').then(m => ({ default: m.DocumentScanner })));
 const DeliveryRoute = lazy(() => import('./components/DeliveryRoute').then(m => ({ default: m.DeliveryRoute })));
 
 // Depois que o Início abriu, baixa em segundo plano as telas mais usadas,
@@ -179,7 +181,8 @@ export default function App() {
       NOTICES: '/notices',
       ADMIN: '/admin',
       PARTNERS: '/partners',
-      DELIVERY_ROUTE: '/rota'
+      DELIVERY_ROUTE: '/rota',
+      SCANNER: '/digitalizar'
     };
     return map[v] || '/';
   };
@@ -207,7 +210,8 @@ export default function App() {
       '/notices': 'NOTICES',
       '/admin': 'ADMIN',
       '/partners': 'PARTNERS',
-      '/rota': 'DELIVERY_ROUTE'
+      '/rota': 'DELIVERY_ROUTE',
+      '/digitalizar': 'SCANNER'
     };
     return map[path] || 'DASHBOARD';
   };
@@ -749,6 +753,16 @@ export default function App() {
   // "Minha rota de hoje": o fechamento do dia vira um frete comum.
   const routesEnabled = routesFeatureEnabled(currentUser?.role);
   const hasRoutes = userHasRoutesPlan(currentUser);
+
+  // Digitalizador de notas: recurso PRO. Enquanto está em teste, só o administrador vê.
+  const scannerEnabled = scannerFeatureEnabled(currentUser?.role);
+  const canScan = scannerEnabled && (isActive || currentUser?.role === 'admin');
+  const [scanClient, setScanClient] = useState<string | undefined>();
+  const openScanner = (client?: string) => {
+    if (!canScan) return handleOpenUpgrade('FEATURE');
+    setScanClient(client);
+    setView('SCANNER');
+  };
   const handleCloseRouteDay = async (f: CloseDayFreight): Promise<boolean> => {
     if (!currentUser) return false;
     if (!isActive && countFreightsThisMonth(freights) >= FREE_MONTHLY_FREIGHTS) {
@@ -1171,6 +1185,7 @@ Obs: ${of.description || 'Sem observações'}`;
                 }}
                 onAddExpense={() => { setExpenseMode('default'); setView('ADD_EXPENSE'); }}
                 onAddFuel={() => { setExpenseMode('fuel'); setView('ADD_EXPENSE'); }}
+                onScanDocument={scannerEnabled ? () => openScanner() : undefined}
                 pushPermission={push.permission}
                 onActivatePush={push.requestPermission}
                 onViewSchedule={() => setView('RECEIVABLES')}
@@ -1443,6 +1458,7 @@ Obs: ${of.description || 'Sem observações'}`;
                   fetchData();
                 }}
                 onEditFreight={(f) => { setFormData(f); setView('ADD_FREIGHT'); }}
+                onScanFreight={scannerEnabled ? (f) => openScanner(f.client) : undefined}
                 settings={settings}
                 isPremium={isActive}
                 onRequestUpgrade={() => handleOpenUpgrade('FEATURE')}
@@ -1912,6 +1928,12 @@ Obs: ${of.description || 'Sem observações'}`;
                 onUpgrade={() => setView('PAYMENT')}
                 onCloseDay={handleCloseRouteDay}
               />
+            </motion.div>
+          )}
+
+          {view === 'SCANNER' && currentUser && canScan && (
+            <motion.div key="scanner" variants={viewVariants} initial="initial" animate="animate" exit="exit">
+              <DocumentScanner userId={currentUser.id} client={scanClient} onBack={() => setView(scanClient ? 'HISTORY' : 'DASHBOARD')} />
             </motion.div>
           )}
 

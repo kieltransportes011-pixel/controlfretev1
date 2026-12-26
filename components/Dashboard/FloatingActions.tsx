@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, TrendingUp, Minus, Calculator, Fuel } from 'lucide-react';
+import { Plus, TrendingUp, Minus, Calculator, Fuel, ScanLine } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface FloatingActionsProps {
@@ -9,6 +9,7 @@ interface FloatingActionsProps {
     onAddExpense: () => void;
     onAddExtraIncome: () => void;
     onAddFuel?: () => void;
+    onScanDocument?: () => void;
 }
 
 export const FloatingActions: React.FC<FloatingActionsProps> = ({
@@ -17,7 +18,8 @@ export const FloatingActions: React.FC<FloatingActionsProps> = ({
     onAddFreight,
     onAddExpense,
     onAddExtraIncome,
-    onAddFuel
+    onAddFuel,
+    onScanDocument
 }) => {
     return (
         <>
@@ -34,6 +36,19 @@ export const FloatingActions: React.FC<FloatingActionsProps> = ({
                             >
                                 Novo Frete <TrendingUp className="w-4 h-4" />
                             </motion.button>
+
+                            {onScanDocument && (
+                                <motion.button
+                                    initial={{ opacity: 0, y: 10, scale: 0.8 }}
+                                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                                    exit={{ opacity: 0, y: 10, scale: 0.8 }}
+                                    onClick={() => { onScanDocument(); setIsMenuOpen(false); }}
+                                    data-testid="menu-digitalizar"
+                                    className="flex items-center gap-3 px-4 py-2.5 bg-blue-600 text-white rounded-xl shadow-lg shadow-blue-600/20 font-black text-[10px] uppercase tracking-widest whitespace-nowrap overflow-hidden"
+                                >
+                                    Digitalizar nota <ScanLine className="w-4 h-4" />
+                                </motion.button>
+                            )}
 
                             {onAddFuel && (
                                 <motion.button

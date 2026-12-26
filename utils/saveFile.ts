@@ -41,6 +41,12 @@ export async function saveOrShareFile(blob: Blob, filename: string, title: strin
     }
   }
 
+  downloadFile(blob, filename);
+  return 'downloaded';
+}
+
+// Salva direto no aparelho pelo navegador, sem abrir o "Compartilhar".
+export function downloadFile(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -49,5 +55,4 @@ export async function saveOrShareFile(blob: Blob, filename: string, title: strin
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  return 'downloaded';
 }
