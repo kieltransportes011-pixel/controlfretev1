@@ -9,7 +9,7 @@ import {
 import { openValue } from '../utils/finance';
 import {
   CalendarRange, ArrowUpCircle, Trash2, AlertTriangle, X, Printer, Pencil, Fuel, Wrench, Receipt, Utensils, Tag,
-  CalendarDays, FileText, FileSpreadsheet, Lock, ChevronLeft, ChevronRight, Search, Truck, ArrowDownCircle,
+  CalendarDays, FileText, FileSpreadsheet, Lock, ChevronLeft, ChevronRight, Search, Truck, ArrowDownCircle, ScanLine,
 } from 'lucide-react';
 import { Button } from './Button';
 import { ReceiptModal } from './ReceiptModal';
@@ -29,6 +29,7 @@ interface HistoryProps {
   settings?: AppSettings;
   isPremium?: boolean;
   onRequestUpgrade?: () => void;
+  onScanFreight?: (freight: Freight) => void; // só aparece quando o digitalizador está liberado
 }
 
 const shortBRL = (v: number) => formatCurrency(v).replace(/,00$/, '');
@@ -73,7 +74,8 @@ export const History: React.FC<HistoryProps> = ({
   onEditFreight,
   settings,
   isPremium,
-  onRequestUpgrade
+  onRequestUpgrade,
+  onScanFreight
 }) => {
   const currentMonth = useMemo(() => monthKeyOf(new Date()), []);
   const [period, setPeriod] = useState<Period>({ kind: 'MONTH', month: currentMonth });
@@ -215,6 +217,11 @@ export const History: React.FC<HistoryProps> = ({
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2 mt-3">
+                  {onScanFreight && (
+                    <button className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-black uppercase tracking-wide bg-blue-600 text-white" onClick={() => onScanFreight(r)} data-testid="digitalizar-nota">
+                      <ScanLine className="w-4 h-4" /> Digitalizar nota
+                    </button>
+                  )}
                   <button className={actBtn} onClick={() => (isPremium ? setReceiptFreight(r) : onRequestUpgrade?.())} title={isPremium ? 'Gerar recibo' : 'Recurso PRO'}>
                     <Printer className="w-3.5 h-3.5" /> Recibo {!isPremium && <Lock className="w-3 h-3" />}
                   </button>

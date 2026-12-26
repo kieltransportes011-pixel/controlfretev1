@@ -61,6 +61,7 @@ interface DashboardProps {
   onAddFreight: () => void;
   onAddExpense: () => void;
   onAddFuel?: () => void;
+  onScanDocument?: () => void;
   pushPermission?: PushPermission;
   onActivatePush?: () => Promise<PushPermission>;
   onViewSchedule: () => void;
@@ -82,7 +83,7 @@ interface DashboardProps {
   loading?: boolean;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, accountsPayable, extraIncomes, settings, vehicles, maintenanceLogs, maintenancePlans, onAddFreight, onAddExpense, onAddFuel, pushPermission = 'unsupported', onActivatePush, onViewSchedule, onOpenCalculator, onViewGoals, onUpgrade, onViewAgenda, onRequestUpgrade, onViewClients, onViewFleet, onViewMaintenance, onViewFinancial, onViewPartners, onViewHistory, onOpenAdmin, onOpenRoute, onAddExtraIncome, onDeleteExtraIncome, loading }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, accountsPayable, extraIncomes, settings, vehicles, maintenanceLogs, maintenancePlans, onAddFreight, onAddExpense, onAddFuel, onScanDocument, pushPermission = 'unsupported', onActivatePush, onViewSchedule, onOpenCalculator, onViewGoals, onUpgrade, onViewAgenda, onRequestUpgrade, onViewClients, onViewFleet, onViewMaintenance, onViewFinancial, onViewPartners, onViewHistory, onOpenAdmin, onOpenRoute, onAddExtraIncome, onDeleteExtraIncome, loading }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showBillAlert, setShowBillAlert] = useState(true);
   const [showExtraIncomeModal, setShowExtraIncomeModal] = useState(false);
@@ -598,6 +599,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
         onAddExpense={onAddExpense}
         onAddExtraIncome={() => setShowExtraIncomeModal(true)}
         onAddFuel={onAddFuel}
+        onScanDocument={onScanDocument}
       />
     </div>
   );

@@ -13,7 +13,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const path = location.pathname;
 
   // Telas que não devem exibir o menu inferior
-  const hideNavPaths = ['/add-freight', '/add-expense', '/goals', '/payment', '/calculator'];
+  const hideNavPaths = ['/add-freight', '/add-expense', '/goals', '/payment', '/calculator', '/digitalizar'];
   const shouldShowNav = !hideNavPaths.includes(path);
 
   const getIsActive = (targetPath: string) => {
