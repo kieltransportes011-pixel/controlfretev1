@@ -1,18 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { MaintenanceLog, Vehicle, MaintenanceCategory, VehicleMaintenancePlan } from '../types';
+import { MaintenanceLog, Vehicle, MaintenanceCategory, VehicleMaintenancePlan, AccountPayable, ExpenseSource } from '../types';
 import { Card } from './Card';
 import { Button } from './Button';
 import { formatCurrency, formatDate } from '../utils';
-import { Wrench, Plus, X, Calendar, Hash, Tag, ChevronDown, Filter, Trash2, AlertCircle, Truck, Loader2 } from 'lucide-react';
+import { Wrench, Plus, X, Calendar, Hash, Tag, ChevronDown, Filter, Trash2, AlertCircle, Truck, Loader2, Briefcase, Wallet } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { getVehiclesNeedingAttention } from '../utils/vehicleAlerts';
+import { billBadge, billOfLog, MaintenancePayment } from '../utils/maintenanceBill';
 
 interface MaintenanceProps {
     logs: MaintenanceLog[];
     vehicles: Vehicle[];
     plans: VehicleMaintenancePlan[];
-    onAddLog: (log: Omit<MaintenanceLog, 'id' | 'user_id' | 'created_at'>) => Promise<void>;
+    bills: AccountPayable[];
+    onAddLog: (log: Omit<MaintenanceLog, 'id' | 'user_id' | 'created_at'>, payment: MaintenancePayment) => Promise<void>;
     onDeleteLog: (id: string) => Promise<void>;
     onBack: () => void;
 }
@@ -35,7 +37,19 @@ export const CATEGORY_COLORS: Record<MaintenanceCategory, string> = {
     OTHER: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400'
 };
 
-export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, plans, onAddLog, onDeleteLog, onBack }) => {
+const PAY_MODES: Array<{ id: MaintenancePayment['mode']; label: string }> = [
+    { id: 'PAID', label: 'Já paguei' },
+    { id: 'LATER', label: 'Pagar depois' },
+    { id: 'NONE', label: 'Não lançar' },
+];
+
+const PAY_SOURCES: Array<{ id: ExpenseSource; label: string; icon: typeof Briefcase }> = [
+    { id: 'COMPANY', label: 'Empresa', icon: Briefcase },
+    { id: 'DRIVER', label: 'Motorista', icon: Truck },
+    { id: 'RESERVE', label: 'Reserva', icon: Wallet },
+];
+
+export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, plans, bills, onAddLog, onDeleteLog, onBack }) => {
     const { error: toastError } = useToast();
     const confirmDialog = useConfirm();
     const [showForm, setShowForm] = useState(false);
@@ -51,6 +65,9 @@ export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, pl
     const [nextKm, setNextKm] = useState('');
     const [nextDate, setNextDate] = useState('');
     const [cost, setCost] = useState('');
+    const [payMode, setPayMode] = useState<MaintenancePayment['mode']>('PAID');
+    const [paySource, setPaySource] = useState<ExpenseSource>('COMPANY');
+    const [payDue, setPayDue] = useState('');
 
     const filteredLogs = logs.filter(l => filterVehicle === 'ALL' || l.vehicle_id === filterVehicle);
     const attention = useMemo(() => getVehiclesNeedingAttention(vehicles, plans), [vehicles, plans]);
@@ -59,6 +76,10 @@ export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, pl
         e.preventDefault();
         if (!vehicleId || !description || !cost) {
             toastError('Preencha os campos obrigatórios (Veículo, Descrição, Valor)');
+            return;
+        }
+        if (payMode === 'LATER' && !payDue) {
+            toastError('Escolha o dia do vencimento');
             return;
         }
         if (isSubmitting) return;
@@ -74,13 +95,16 @@ export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, pl
                 next_revision_km: nextKm ? parseFloat(nextKm) : undefined,
                 next_revision_date: nextDate || undefined,
                 cost: parseFloat(cost)
-            });
+            }, payMode === 'PAID' ? { mode: 'PAID', source: paySource } : payMode === 'LATER' ? { mode: 'LATER', dueDate: payDue } : { mode: 'NONE' });
             setShowForm(false);
             setDescription('');
             setCost('');
             setKm('');
             setNextKm('');
             setNextDate('');
+            setPayMode('PAID');
+            setPaySource('COMPANY');
+            setPayDue('');
         } catch (error) {
             console.error(error);
             toastError('Erro ao salvar manutenção');
@@ -171,6 +195,7 @@ export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, pl
             <div className="space-y-3">
                 {filteredLogs.map((log) => {
                     const v = vehicles.find(veh => veh.id === log.vehicle_id);
+                    const bill = billOfLog(log.id, bills);
                     return (
                         <Card key={log.id} className="p-4 group relative overflow-hidden">
                             <div className="flex justify-between items-start mb-2">
@@ -202,6 +227,12 @@ export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, pl
                                 )}
                             </div>
 
+                            {bill && (
+                                <span data-testid="manutencao-conta" className={`inline-block mt-3 text-[10px] font-black px-2.5 py-1 rounded-full ${bill.status === 'pago' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'}`}>
+                                    {billBadge(bill)}
+                                </span>
+                            )}
+
                             {(log.next_revision_km || log.next_revision_date) && (
                                 <div className="mt-3 pt-3 border-t border-slate-50 dark:border-slate-800 flex items-center gap-3">
                                     <div className="text-[9px] font-black text-orange-500 uppercase tracking-widest flex items-center gap-1">
@@ -217,7 +248,7 @@ export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, pl
                             )}
 
                             <button
-                                onClick={async () => { if (await confirmDialog({ message: 'Excluir log de manutenção?', danger: true })) onDeleteLog(log.id); }}
+                                onClick={async () => { if (await confirmDialog({ message: 'Excluir manutenção? Se ela foi lançada no Contas, a conta também será excluída.', danger: true })) onDeleteLog(log.id); }}
                                 className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-2 text-slate-300 hover:text-accent-error transition-all"
                             >
                                 <Trash2 className="w-4 h-4" />
@@ -300,6 +331,8 @@ export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, pl
                                     <label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Valor do Serviço (R$) *</label>
                                     <input
                                         type="number"
+                                        step="0.01"
+                                        min="0"
                                         value={cost}
                                         onChange={(e) => setCost(e.target.value)}
                                         placeholder="0,00"
@@ -316,6 +349,43 @@ export const MaintenanceLogs: React.FC<MaintenanceProps> = ({ logs, vehicles, pl
                                         className="w-full p-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-800 rounded-2xl outline-none focus:border-orange-500 font-bold"
                                     />
                                 </div>
+                            </div>
+
+                            <div data-testid="manutencao-pagamento" className="bg-slate-50 dark:bg-slate-900 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 space-y-3">
+                                <h3 className="text-[10px] font-black text-slate-600 dark:text-slate-300 uppercase tracking-widest flex items-center gap-2">
+                                    <Wallet className="w-4 h-4" /> Lançar no Contas
+                                </h3>
+                                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl">
+                                    {PAY_MODES.map(m => (
+                                        <button key={m.id} type="button" aria-pressed={payMode === m.id} onClick={() => setPayMode(m.id)}
+                                            className={`py-2.5 text-xs font-extrabold rounded-lg transition-all ${payMode === m.id ? 'bg-white dark:bg-slate-600 shadow text-slate-800 dark:text-white' : 'text-slate-500 dark:text-slate-400'}`}>
+                                            {m.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                {payMode === 'PAID' && (
+                                    <div className="space-y-1.5">
+                                        <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 ml-1">Saiu de onde?</p>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            {PAY_SOURCES.map(s => (
+                                                <button key={s.id} type="button" aria-pressed={paySource === s.id} onClick={() => setPaySource(s.id)}
+                                                    className={`flex flex-col items-center gap-1 py-3 rounded-xl border-2 text-xs font-extrabold transition-all ${paySource === s.id ? 'border-orange-500 bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-300' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
+                                                    <s.icon className="w-4 h-4" /> {s.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                {payMode === 'LATER' && (
+                                    <div className="space-y-1.5">
+                                        <label htmlFor="manut-venc" className="text-[11px] font-bold text-slate-500 dark:text-slate-400 ml-1">Vence quando?</label>
+                                        <input id="manut-venc" type="date" value={payDue} onChange={(e) => setPayDue(e.target.value)}
+                                            className="w-full p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl outline-none focus:border-orange-500 font-bold" />
+                                    </div>
+                                )}
+                                {payMode === 'NONE' && (
+                                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 ml-1">Fica só no registro da manutenção. Use se você já lançou essa saída.</p>
+                                )}
                             </div>
 
                             <div className="bg-orange-50 dark:bg-orange-900/10 p-4 rounded-2xl border border-orange-100 dark:border-orange-900/30 space-y-4">

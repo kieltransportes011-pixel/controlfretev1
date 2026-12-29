@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
@@ -20,6 +20,7 @@ import { useSubscription } from './hooks/useSubscription';
 import { usePushNotifications } from './hooks/usePushNotifications';
 import { useOfflineQueue } from './hooks/useOfflineQueue';
 import { newId } from './utils/offlineQueue';
+import { billForMaintenance, billOfLog, paidMaintenanceExpenses, tagMaintenanceBills } from './utils/maintenanceBill';
 import { formatCurrency } from './utils';
 import { OfflineQueueBanner } from './components/OfflineQueueBanner';
 import { PrivacyModal } from './components/PrivacyModal';
@@ -247,6 +248,14 @@ export default function App() {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [maintenanceLogs, setMaintenanceLogs] = useState<MaintenanceLog[]>([]);
+  const homeExpenses = useMemo(() => [...expenses, ...paidMaintenanceExpenses(accountsPayable, maintenanceLogs)], [expenses, accountsPayable, maintenanceLogs]);
+  const historyBills = useMemo(() => tagMaintenanceBills(accountsPayable, maintenanceLogs), [accountsPayable, maintenanceLogs]);
+  // Excluiu a manutenção: a conta que nasceu dela sai junto.
+  const deleteMaintenanceBill = async (logId: string) => {
+    if (!billOfLog(logId, accountsPayable)) return;
+    const { error } = await supabase.from('contas_a_pagar').delete().eq('id', logId);
+    if (error) toastError('A manutenção foi excluída, mas a conta continua no Contas. Apague por lá.');
+  };
   const [vehicleInspections, setVehicleInspections] = useState<VehicleInspection[]>([]);
   const [odometerReadings, setOdometerReadings] = useState<OdometerReading[]>([]);
   const [maintenancePlans, setMaintenancePlans] = useState<VehicleMaintenancePlan[]>([]);
@@ -1171,7 +1180,7 @@ Obs: ${of.description || 'Sem observações'}`;
               <Dashboard
                 user={currentUser}
                 freights={freights}
-                expenses={expenses}
+                expenses={homeExpenses}
                 accountsPayable={accountsPayable}
                 extraIncomes={extraIncomes}
                 settings={settings}
@@ -1441,7 +1450,7 @@ Obs: ${of.description || 'Sem observações'}`;
                 freights={freights}
                 expenses={expenses}
                 extraIncomes={extraIncomes}
-                accountsPayable={accountsPayable}
+                accountsPayable={historyBills}
                 onDeleteExtraIncome={async (id) => {
                   if (!currentUser) return;
                   await supabase.from('entradas_extras').delete().eq('id', id);
@@ -1810,6 +1819,7 @@ Obs: ${of.description || 'Sem observações'}`;
                   const deletedLog = maintenanceLogs.find(l => l.id === id);
                   const { error } = await supabase.from('maintenance_logs').delete().eq('id', id);
                   if (error) throw error;
+                  await deleteMaintenanceBill(id);
 
                   if (currentUser && deletedLog && (deletedLog.next_revision_km || deletedLog.next_revision_date)) {
                     const remaining = maintenanceLogs
@@ -1837,10 +1847,25 @@ Obs: ${of.description || 'Sem observações'}`;
                 logs={maintenanceLogs}
                 vehicles={vehicles}
                 plans={maintenancePlans}
-                onAddLog={async (l) => {
+                bills={accountsPayable}
+                onAddLog={async (l, payment) => {
                   if (!currentUser) return;
-                  const { error } = await supabase.from('maintenance_logs').insert([{ ...l, user_id: currentUser.id }]);
+                  const id = newId();
+                  const { error } = await supabase.from('maintenance_logs').insert([{ ...l, id, user_id: currentUser.id }]);
                   if (error) throw error;
+
+                  // Lança no Contas com o mesmo id da manutenção. Se só esta parte
+                  // falhar, a manutenção continua salva e o usuário é avisado.
+                  const bill = billForMaintenance({ ...l, id }, payment, vehicles.find(v => v.id === l.vehicle_id)?.plate);
+                  if (bill) {
+                    const { error: billError } = await supabase.from('contas_a_pagar').insert([{ ...bill, user_id: currentUser.id }]);
+                    if (billError) {
+                      console.error('Failed to create maintenance bill:', billError);
+                      toastError('A manutenção foi salva, mas não entrou no Contas. Lance por lá.');
+                    } else {
+                      toastSuccess(bill.status === 'pago' ? 'Manutenção salva e saída lançada no Contas.' : 'Manutenção salva. A conta está em Contas, na aba A pagar.');
+                    }
+                  }
 
                   if (l.km_at_service) {
                     const vehicle = vehicles.find(v => v.id === l.vehicle_id);
@@ -1888,6 +1913,7 @@ Obs: ${of.description || 'Sem observações'}`;
                   const deletedLog = maintenanceLogs.find(l => l.id === id);
                   const { error } = await supabase.from('maintenance_logs').delete().eq('id', id);
                   if (error) throw error;
+                  await deleteMaintenanceBill(id);
 
                   // Se o log excluido era a fonte do vencimento atual,
                   // recalcula a partir do log restante mais recente que

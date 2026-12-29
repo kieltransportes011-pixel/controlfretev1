@@ -700,7 +700,7 @@ export const VehicleDetails: React.FC<VehicleDetailsProps> = ({ vehicle, mainten
               {log.description}
             </h3>
             <button
-              onClick={async () => { if (await confirmDialog({ message: 'Excluir log de manutenção?', danger: true })) onDeleteLog(log.id); }}
+              onClick={async () => { if (await confirmDialog({ message: 'Excluir manutenção? Se ela foi lançada no Contas, a conta também será excluída.', danger: true })) onDeleteLog(log.id); }}
               className="absolute bottom-3 right-3 p-2 text-slate-300 opacity-0 group-hover:opacity-100 hover:text-red-500 transition-all"
             >
               <Trash2 className="w-4 h-4" />
