@@ -1,4 +1,4 @@
-// Testes da "Minha rota de hoje" e do PRO Entregas.
+// Testes da "Minha rota de hoje" e do PRO Rotas.
 // Rodar: node --experimental-strip-types --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -120,7 +120,7 @@ test('upgrade: mensal paga R$ 10, anual paga R$ 12,50 por mês que falta', () =>
   assert.equal(S.getUpgradeItem(null, NOW)!.item.unit_price, 150); // PRO sem data
 });
 
-test('preços do PRO Entregas e PRO comum sem mudança', () => {
+test('preços do PRO Rotas e PRO comum sem mudança', () => {
   assert.equal(S.getCheckoutItem('entregas_monthly').unit_price, 19.9);
   assert.equal(S.getCheckoutItem('entregas_annual').unit_price, 199.9);
   assert.equal(S.getCheckoutItem('monthly', NOW).unit_price, 9.9);
@@ -136,10 +136,10 @@ test('pagamento aprovado: o que vai para o perfil', () => {
   assert.equal(pro.premium_until, '2027-12-03T18:00:00.000Z'); assert.equal(pro.rotas_until, undefined);
   const proOld = S.getApprovedProfileUpdate({ date_approved: approved, metadata: { plan: 'monthly' } }, null); // pagamentos antigos sem tier
   assert.equal(proOld.tier, 'pro'); assert.equal(proOld.premium_until, '2027-01-03T18:00:00.000Z');
-  // PRO Entregas mensal, sem PRO antes
+  // PRO Rotas mensal, sem PRO antes
   const em = S.getApprovedProfileUpdate({ date_approved: approved, metadata: { plan: 'monthly', tier: 'entregas' } }, null);
   assert.equal(em.premium_until, '2027-01-03T18:00:00.000Z'); assert.equal(em.rotas_until, '2027-01-03T18:00:00.000Z');
-  // PRO Entregas mensal comprado por quem tem PRO anual até 2027-06: o PRO não encurta
+  // PRO Rotas mensal comprado por quem tem PRO anual até 2027-06: o PRO não encurta
   const em2 = S.getApprovedProfileUpdate({ date_approved: approved, metadata: { plan: 'monthly', tier: 'entregas' } }, { premium_until: '2027-06-01T00:00:00.000Z' });
   assert.equal(em2.premium_until, '2027-06-01T00:00:00.000Z'); assert.equal(em2.rotas_until, '2027-01-03T18:00:00.000Z');
   // Item do Mercado Pago sem tier no metadata também é reconhecido

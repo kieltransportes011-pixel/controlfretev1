@@ -49,7 +49,7 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel, onCouponRedeem
 
   const prices = getPlanPrices();
 
-  // PRO Entregas (gestor de rotas). Escondido até o lançamento (VITE_ROTAS=on); admin já vê.
+  // PRO Rotas (gestor de rotas). Escondido até o lançamento (VITE_ROTAS=on); admin já vê.
   const showRoutes = routesFeatureEnabled(user.role);
   const alreadyRoutes = hasRoutesPlan(user);
   const isPaidPro = !!user.isPremium && (!user.premiumUntil || new Date(user.premiumUntil).getTime() > Date.now());
@@ -171,12 +171,12 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel, onCouponRedeem
             <div data-testid="planos-entregas" className="max-w-2xl mx-auto mt-8">
               <div className="text-center mb-4">
                 <p className="text-[10px] font-black uppercase tracking-widest text-brand">Novo</p>
-                <h2 className="text-xl font-black text-slate-800 dark:text-white">PRO Entregas</h2>
+                <h2 className="text-xl font-black text-slate-800 dark:text-white">PRO Rotas</h2>
                 <p className="text-sm text-slate-500">Para quem faz entregas porta a porta: tudo do PRO e mais a "Minha rota de hoje" com até 75 paradas e ordenação automática.</p>
               </div>
               {alreadyRoutes ? (
                 <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50 dark:bg-emerald-900/20 dark:border-emerald-800 text-center text-sm font-bold text-emerald-700 dark:text-emerald-300" data-testid="ja-tem-entregas">
-                  Você já tem o PRO Entregas{user.rotasUntil ? ` até ${new Date(user.rotasUntil).toLocaleDateString('pt-BR')}` : ''}.
+                  Você já tem o PRO Rotas{user.rotasUntil ? ` até ${new Date(user.rotasUntil).toLocaleDateString('pt-BR')}` : ''}.
                 </div>
               ) : upgrade ? (
                 <div className="p-5 rounded-2xl border-2 border-brand bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4" data-testid="upgrade-entregas">
@@ -194,7 +194,7 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel, onCouponRedeem
               ) : (
                 <div className="grid md:grid-cols-2 gap-6 items-center">
                   <PricingCard
-                    title="Entregas Mensal"
+                    title="Rotas Mensal"
                     price={formatBRL(ROUTES_MONTHLY_PRICE)}
                     period="mês"
                     description="PRO completo + gestor de rotas."
@@ -207,12 +207,12 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel, onCouponRedeem
                     onSelect={() => handleCheckout('entregas_monthly')}
                   />
                   <PricingCard
-                    title="Entregas Anual"
+                    title="Rotas Anual"
                     price={formatBRL(ROUTES_ANNUAL_PRICE)}
                     period="ano"
                     description={`Sai por ${formatBRL(ROUTES_ANNUAL_PRICE / 12)}/mês.`}
                     features={[
-                      "Tudo do Entregas Mensal",
+                      "Tudo do Rotas Mensal",
                       "Economize R$ 38,90 no ano",
                       "Prioridade no Suporte"
                     ]}

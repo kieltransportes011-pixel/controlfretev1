@@ -408,7 +408,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
         <ProfitHero s={profit} goal={settings.monthlyGoal} onViewGoals={onViewGoals} onOpenClosure={onViewHistory} />
       )}
 
-      {/* Entregas porta a porta (PRO Entregas) */}
+      {/* Entregas porta a porta (PRO Rotas) */}
       {!loading && onOpenRoute && <RouteEntryCard userId={user.id} onOpen={onOpenRoute} />}
 
       {/* Avisos: só o mais urgente aparece; os outros ficam em "mais avisos" */}

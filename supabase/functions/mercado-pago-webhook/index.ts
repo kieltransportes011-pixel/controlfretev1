@@ -78,8 +78,8 @@ serve(async (req) => {
 
                 // 0. Como o perfil estava ANTES deste pagamento. O gatilho do banco
                 // (handle_payment_approved) muda o premium_until assim que o pagamento
-                // entra no histórico; o PRO Entregas precisa da data anterior.
-                // Só para pagamentos do PRO Entregas: o PRO comum segue igual a antes.
+                // entra no histórico; o PRO Rotas precisa da data anterior.
+                // Só para pagamentos do PRO Rotas: o PRO comum segue igual a antes.
                 const paidTier = getPaidTier(paymentData);
                 let previousProfile: { premium_until?: string | null; rotas_until?: string | null } | null = null;
                 if (paidTier !== 'pro') {
@@ -124,7 +124,7 @@ serve(async (req) => {
                 // 3. Update PRO Profile
                 if (paymentStatus === 'approved') {
                     // Mensal = 1 mês, anual = 1 ano (antes, qualquer pagamento dava 1 ano).
-                    // PRO Entregas: também grava rotas_until (até quando vale o gestor de rotas).
+                    // PRO Rotas: também grava rotas_until (até quando vale o gestor de rotas).
                     const paidPlan = getPaidPlan(paymentData);
                     const approvedUpdate = getApprovedProfileUpdate(paymentData, previousProfile);
                     const premiumUntil = new Date(approvedUpdate.premium_until);
@@ -178,7 +178,7 @@ serve(async (req) => {
                                 title: 'Pagamento confirmado!',
                                 body: paidTier === 'pro'
                                     ? 'Sua assinatura PRO foi ativada. Aproveite todos os recursos.'
-                                    : 'Seu PRO Entregas foi ativado. A "Minha rota de hoje" já pode ordenar suas paradas.',
+                                    : 'Seu PRO Rotas foi ativado. A "Minha rota de hoje" já pode ordenar suas paradas.',
                             }),
                         });
                     } catch (pushError) {

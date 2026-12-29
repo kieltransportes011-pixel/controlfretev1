@@ -108,7 +108,7 @@ export interface User {
   profile_photo_url?: string;
   profile_photo_changes_used?: number;
   premiumUntil?: string; // ISO Date string
-  rotasUntil?: string | null; // PRO Entregas (gestor de rotas) vale até esta data
+  rotasUntil?: string | null; // PRO Rotas (gestor de rotas) vale até esta data
   lastPaymentId?: string;
   trialStart?: string; // ISO Date string
   trialEnd?: string; // ISO Date string

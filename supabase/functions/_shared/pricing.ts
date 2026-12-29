@@ -9,7 +9,7 @@ export const isBlackFridayActive = (now: number = Date.now()) => now < BLACK_FRI
 
 export type PlanType = 'monthly' | 'annual' | 'annual_promo' | 'entregas_monthly' | 'entregas_annual' | 'entregas_upgrade';
 
-// ---------- PRO Entregas (PRO + gestor de rotas) ----------
+// ---------- PRO Rotas (PRO + gestor de rotas) ----------
 // Preços aprovados pelo Kiel em 03/12/2026. As mesmas contas estão em utils/routesPlan.ts (telas).
 // Sem desconto de Black Friday: em promoções, no máximo 25% (cada ordenação de rota custa no Google).
 export const ROUTES_MONTHLY_PRICE = 19.90;
@@ -39,7 +39,7 @@ export const getUpgradeItem = (premiumUntil: string | null | undefined, now: num
     return {
         item: {
             id: 'entregas_upgrade',
-            title: 'Upgrade para Control Frete PRO Entregas',
+            title: 'Upgrade para Control Frete PRO Rotas',
             description: `Gestor de rotas até o fim do seu PRO (${months} ${months === 1 ? 'mês' : 'meses'})`,
             quantity: 1,
             currency_id: 'BRL',
@@ -54,7 +54,7 @@ export const getCheckoutItem = (planType: string, now: number = Date.now()) => {
     if (planType === 'entregas_monthly') {
         return {
             id: 'entregas_monthly',
-            title: 'Assinatura Mensal Control Frete PRO Entregas',
+            title: 'Assinatura Mensal Control Frete PRO Rotas',
             description: 'PRO + gestor de rotas - 1 Mês',
             quantity: 1,
             currency_id: 'BRL',
@@ -64,7 +64,7 @@ export const getCheckoutItem = (planType: string, now: number = Date.now()) => {
     if (planType === 'entregas_annual') {
         return {
             id: 'entregas_annual',
-            title: 'Assinatura Anual Control Frete PRO Entregas',
+            title: 'Assinatura Anual Control Frete PRO Rotas',
             description: 'PRO + gestor de rotas - 1 Ano',
             quantity: 1,
             currency_id: 'BRL',
@@ -108,7 +108,7 @@ export const getPaidPlan = (paymentData: any): 'monthly' | 'annual' => {
     return 'annual';
 };
 
-// Qual produto foi pago: PRO, PRO Entregas, ou o upgrade do PRO para o PRO Entregas.
+// Qual produto foi pago: PRO, PRO Rotas, ou o upgrade do PRO para o PRO Rotas.
 export const getPaidTier = (paymentData: any): 'pro' | 'entregas' | 'entregas_upgrade' => {
     const tier = paymentData?.metadata?.tier;
     const itemId = paymentData?.additional_info?.items?.[0]?.id;

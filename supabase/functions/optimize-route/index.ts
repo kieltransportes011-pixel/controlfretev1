@@ -11,7 +11,7 @@ import {
   type StopIn,
 } from '../_shared/routeOptimizer.ts';
 
-// Ordena as paradas da "Minha rota de hoje". Só para quem tem o PRO Entregas
+// Ordena as paradas da "Minha rota de hoje". Só para quem tem o PRO Rotas
 // (profiles.rotas_until no futuro), no máximo 3 vezes por dia e 75 paradas.
 // A chave do Google fica aqui no servidor (mesma GOOGLE_MAPS_API_KEY do
 // calculate-route-distance) e nunca vai para o app.
@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
     const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
     const admin = createClient(Deno.env.get('SUPABASE_URL')!, secretKeys['controlfrete_1_0'] ?? '');
 
-    // 1. Tem o PRO Entregas?
+    // 1. Tem o PRO Rotas?
     const { data: profile } = await admin
       .from('profiles')
       .select('rotas_until, premium_until, is_premium, plano')
@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
     const proOk = !!profile && (profile.is_premium || profile.plano === 'pro')
       && (!profile.premium_until || new Date(profile.premium_until).getTime() > now);
     const routesOk = proOk && !!profile?.rotas_until && new Date(profile.rotas_until).getTime() > now;
-    if (!routesOk) return json({ error: 'Ordenar a rota é do PRO Entregas.', code: 'NEEDS_ROUTES_PLAN' }, 403);
+    if (!routesOk) return json({ error: 'Ordenar a rota é do PRO Rotas.', code: 'NEEDS_ROUTES_PLAN' }, 403);
 
     // 2. Limite do dia (horário de São Paulo)
     const { count } = await admin

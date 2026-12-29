@@ -81,7 +81,7 @@ serve(async (req) => {
         let metadata: Record<string, unknown>;
 
         if (planType === 'entregas_upgrade') {
-            // Upgrade do PRO para o PRO Entregas: o preço depende de quantos meses faltam do PRO.
+            // Upgrade do PRO para o PRO Rotas: o preço depende de quantos meses faltam do PRO.
             // O servidor lê o perfil (não confia no valor vindo do app).
             const { data: profile, error: profileError } = await supabase
                 .from('profiles')
@@ -91,13 +91,13 @@ serve(async (req) => {
             if (profileError || !profile) throw new Error('Perfil não encontrado.');
             const proActive = (profile.is_premium || profile.plano === 'pro')
                 && (!profile.premium_until || new Date(profile.premium_until).getTime() > Date.now());
-            if (!proActive) throw new Error('O upgrade é para quem já é PRO. Escolha o PRO Entregas mensal ou anual.');
+            if (!proActive) throw new Error('O upgrade é para quem já é PRO. Escolha o PRO Rotas mensal ou anual.');
             if (profile.rotas_until && profile.premium_until
                 && new Date(profile.rotas_until).getTime() >= new Date(profile.premium_until).getTime()) {
-                throw new Error('Você já tem o PRO Entregas.');
+                throw new Error('Você já tem o PRO Rotas.');
             }
             const upgrade = getUpgradeItem(profile.premium_until);
-            if (!upgrade) throw new Error('Seu PRO venceu. Escolha o PRO Entregas mensal ou anual.');
+            if (!upgrade) throw new Error('Seu PRO venceu. Escolha o PRO Rotas mensal ou anual.');
             item = upgrade.item;
             metadata = { user_id: user.id, plan: 'upgrade', tier: 'entregas_upgrade', upgrade_until: upgrade.until.toISOString(), upgrade_months: upgrade.months };
         } else {

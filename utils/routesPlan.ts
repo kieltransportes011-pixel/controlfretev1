@@ -1,4 +1,4 @@
-// PRO Entregas: PRO + gestor de rotas ("Minha rota de hoje" com ordenação automática).
+// PRO Rotas: PRO + gestor de rotas ("Minha rota de hoje" com ordenação automática).
 //
 // Preços aprovados pelo Kiel em 03/12/2026:
 //   mensal R$ 19,90 · anual R$ 199,90
@@ -31,7 +31,7 @@ export const remainingProMonths = (premiumUntil: string | null | undefined, now:
 
 export const upgradePrice = (premiumUntil: string | null | undefined, now: number = Date.now()) => {
   const months = remainingProMonths(premiumUntil, now);
-  if (months <= 0) return null; // PRO vencido: compra o PRO Entregas normal
+  if (months <= 0) return null; // PRO vencido: compra o PRO Rotas normal
   return { months, price: months <= 1 ? UPGRADE_MIN : Math.round(months * UPGRADE_PER_MONTH * 100) / 100 };
 };
 

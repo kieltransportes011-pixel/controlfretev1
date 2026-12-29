@@ -69,9 +69,9 @@ export interface DeliveryRoute {
   scannedCodes?: string[]; // códigos bipados na hora de entregar
 }
 
-// Sem o PRO Entregas: dá para montar a lista e navegar com até 10 paradas.
+// Sem o PRO Rotas: dá para montar a lista e navegar com até 10 paradas.
 export const FREE_ROUTE_STOP_LIMIT = 10;
-// Com o PRO Entregas: limites para o custo do Google ficar sob controle.
+// Com o PRO Rotas: limites para o custo do Google ficar sob controle.
 export const MAX_ROUTE_STOPS = 75;
 export const MAX_OPTIMIZATIONS_PER_DAY = 3;
 
