@@ -33,7 +33,8 @@
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
     "react-router-dom": "^7.18.2",
-    "recharts": "^3.6.0"
+    "recharts": "^3.6.0",
+    "scanic": "2.0.0"
   },
   "devDependencies": {
     "@types/leaflet": "1.9.12",

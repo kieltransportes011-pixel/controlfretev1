@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { User } from '../types';
 import { Card } from './Card';
@@ -29,10 +29,23 @@ const SUBSCRIPTION_ENABLED = import.meta.env.VITE_PRO_SUBSCRIPTION === 'on';
 
 const IS_NATIVE_ANDROID = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
+// Script do Mercado Pago: antes era baixado na abertura do site, para todo mundo.
+// Agora só é baixado quando a tela de planos abre (uma vez só).
+const MP_SDK_URL = 'https://sdk.mercadopago.com/js/v2';
+const loadMercadoPagoSdk = () => {
+  if (typeof document === 'undefined' || document.querySelector(`script[src="${MP_SDK_URL}"]`)) return;
+  const script = document.createElement('script');
+  script.src = MP_SDK_URL;
+  script.async = true;
+  document.head.appendChild(script);
+};
+
 export const Paywall: React.FC<PaywallProps> = ({ user, onCancel, onCouponRedeemed }) => {
   const { error: toastError } = useToast();
   const [loading, setLoading] = useState(false);
   const [showCoupon, setShowCoupon] = useState(false);
+
+  useEffect(() => { if (!IS_NATIVE_ANDROID) loadMercadoPagoSdk(); }, []);
 
   const prices = getPlanPrices();
 

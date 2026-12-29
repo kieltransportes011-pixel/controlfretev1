@@ -9,7 +9,7 @@ import {
 import { openValue } from '../utils/finance';
 import {
   CalendarRange, ArrowUpCircle, Trash2, AlertTriangle, X, Printer, Pencil, Fuel, Wrench, Receipt, Utensils, Tag,
-  CalendarDays, FileText, FileSpreadsheet, Lock, ChevronLeft, ChevronRight, Search, Truck, ArrowDownCircle,
+  CalendarDays, FileText, FileSpreadsheet, Lock, ChevronLeft, ChevronRight, Search, Truck, ArrowDownCircle, ScanLine,
 } from 'lucide-react';
 import { Button } from './Button';
 import { ReceiptModal } from './ReceiptModal';
@@ -29,6 +29,7 @@ interface HistoryProps {
   settings?: AppSettings;
   isPremium?: boolean;
   onRequestUpgrade?: () => void;
+  onScanFreight?: (freight: Freight) => void;
 }
 
 const shortBRL = (v: number) => formatCurrency(v).replace(/,00$/, '');
@@ -73,7 +74,8 @@ export const History: React.FC<HistoryProps> = ({
   onEditFreight,
   settings,
   isPremium,
-  onRequestUpgrade
+  onRequestUpgrade,
+  onScanFreight
 }) => {
   const currentMonth = useMemo(() => monthKeyOf(new Date()), []);
   const [period, setPeriod] = useState<Period>({ kind: 'MONTH', month: currentMonth });
@@ -129,7 +131,7 @@ export const History: React.FC<HistoryProps> = ({
       const rows: AccountingRow[] = visibleItems.map(({ kind, raw: i }) => {
         if (kind === 'FREIGHT') return { date: i.date, kind: 'FRETE', description: i.client || 'Frete', origin: i.origin, destination: i.destination, value: i.totalValue || 0, received: i.receivedValue ?? 0, pending: i.pendingValue ?? 0, status: i.status || 'PAID' };
         if (kind === 'EXTRA') return { date: i.date, kind: 'ENTRADA_EXTRA', description: i.description, value: i.value || 0 };
-        if (kind === 'BILL') return { date: i.due_date, kind: 'CONTA_PAGA', description: i.description, value: i.value || 0 };
+        if (kind === 'BILL') return { date: i.due_date, kind: 'CONTA_PAGA', category: i.category, description: i.description, value: i.value || 0 };
         return { date: i.date, kind: 'DESPESA', category: i.category, description: i.description, value: i.value || 0 };
       });
       const csv = buildAccountingCsv(rows, { name: settings?.issuerName, doc: settings?.issuerDoc, period: periodName });
@@ -215,6 +217,11 @@ export const History: React.FC<HistoryProps> = ({
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2 mt-3">
+                  {onScanFreight && (
+                    <button className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-black uppercase tracking-wide bg-blue-600 text-white" onClick={() => onScanFreight(r)} data-testid="digitalizar-nota">
+                      <ScanLine className="w-4 h-4" /> Digitalizar nota {!isPremium && <Lock className="w-3 h-3" />}
+                    </button>
+                  )}
                   <button className={actBtn} onClick={() => (isPremium ? setReceiptFreight(r) : onRequestUpgrade?.())} title={isPremium ? 'Gerar recibo' : 'Recurso PRO'}>
                     <Printer className="w-3.5 h-3.5" /> Recibo {!isPremium && <Lock className="w-3 h-3" />}
                   </button>

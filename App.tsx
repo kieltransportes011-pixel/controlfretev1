@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
@@ -10,12 +10,7 @@ import { Layout } from './components/Layout';
 import { Dashboard } from './components/Dashboard';
 import { AddFreight } from './components/AddFreight';
 import { AddExpense } from './components/AddExpense';
-import { History } from './components/History';
-import { Schedule } from './components/Schedule';
-import { Settings } from './components/Settings';
-import { FreightCalculator } from './components/FreightCalculator';
 import { Auth } from './components/Auth';
-import { MonthlyGoal } from './components/MonthlyGoal';
 import { Button } from './components/Button';
 import { Paywall } from './components/Paywall';
 import { PaymentSuccessModal } from './components/PaymentSuccessModal';
@@ -25,37 +20,70 @@ import { useSubscription } from './hooks/useSubscription';
 import { usePushNotifications } from './hooks/usePushNotifications';
 import { useOfflineQueue } from './hooks/useOfflineQueue';
 import { newId } from './utils/offlineQueue';
+import { billForMaintenance, billOfLog, paidMaintenanceExpenses, tagMaintenanceBills } from './utils/maintenanceBill';
 import { formatCurrency } from './utils';
 import { OfflineQueueBanner } from './components/OfflineQueueBanner';
-import { WorkCalendar } from './components/WorkCalendar';
-import { LandingPage } from './components/LandingPage';
-import { AdminDashboard } from './components/AdminDashboard';
 import { PrivacyModal } from './components/PrivacyModal';
-import { Support } from './components/Support';
-import { Partners } from './components/Partners';
+import { partnersV2Enabled } from './utils/partners';
 import { MandatoryNoticeModal } from './components/MandatoryNoticeModal';
 import { NoticesCenter } from './components/NoticesCenter';
 
 import { UpgradeModal } from './components/UpgradeModal';
 import { FREE_MONTHLY_FREIGHTS, countFreightsThisMonth } from './utils/freePlan';
-import { FreightIntegration } from './components/FreightIntegration';
 import { FreightNoticeModal } from './components/FreightNoticeModal';
-import { Clients } from './components/Clients';
-import { Drivers } from './components/Drivers';
-import { Fleet } from './components/Fleet';
-import { MaintenanceLogs } from './components/MaintenanceLogs';
-import { VehicleDetails } from './components/VehicleDetails';
 import { Skeleton, CardSkeleton, ListSkeleton } from './components/Skeleton';
 import { useToast } from './contexts/ToastContext';
 import { useConfirm } from './contexts/ConfirmContext';
-import { BankAccounts } from './components/Financial/BankAccounts';
 import { UpdateModal } from './components/UpdateModal';
 import { WhatsNewModal, WHATS_NEW_VERSION } from './components/WhatsNewModal';
 import { AppTour, shouldAutoOpenTour } from './components/AppTour';
-import { DeliveryRoute, CloseDayFreight } from './components/DeliveryRoute';
+import type { CloseDayFreight } from './components/DeliveryRoute';
 import { hasRoutesPlan as userHasRoutesPlan, routesFeatureEnabled } from './utils/routesPlan';
 import { redeemProCoupon } from './components/CouponRedeem';
 import { PENDING_COUPON_KEY, couponErrorMessage, formatDateBR, isValidCouponCode, normalizeCouponCode } from './utils/proCoupons';
+
+// Telas carregadas só quando abertas (deixa a abertura do site mais leve).
+const History = lazy(() => import('./components/History').then(m => ({ default: m.History })));
+const Schedule = lazy(() => import('./components/Schedule').then(m => ({ default: m.Schedule })));
+const Settings = lazy(() => import('./components/Settings').then(m => ({ default: m.Settings })));
+const FreightCalculator = lazy(() => import('./components/FreightCalculator').then(m => ({ default: m.FreightCalculator })));
+const MonthlyGoal = lazy(() => import('./components/MonthlyGoal').then(m => ({ default: m.MonthlyGoal })));
+const WorkCalendar = lazy(() => import('./components/WorkCalendar').then(m => ({ default: m.WorkCalendar })));
+const LandingPage = lazy(() => import('./components/LandingPage').then(m => ({ default: m.LandingPage })));
+const AdminDashboard = lazy(() => import('./components/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const Support = lazy(() => import('./components/Support').then(m => ({ default: m.Support })));
+const Partners = lazy(() => import('./components/Partners').then(m => ({ default: m.Partners })));
+const PartnerSignup = lazy(() => import('./components/PartnerSignup').then(m => ({ default: m.PartnerSignup })));
+const CheckPartnerCode = lazy(() => import('./components/CheckPartnerCode').then(m => ({ default: m.CheckPartnerCode })));
+const PartnerPortal = lazy(() => import('./components/PartnerPortal').then(m => ({ default: m.PartnerPortal })));
+const PartnersClassic = lazy(() => import('./components/PartnersClassic').then(m => ({ default: m.PartnersClassic })));
+const FreightIntegration = lazy(() => import('./components/FreightIntegration').then(m => ({ default: m.FreightIntegration })));
+const Clients = lazy(() => import('./components/Clients').then(m => ({ default: m.Clients })));
+const Drivers = lazy(() => import('./components/Drivers').then(m => ({ default: m.Drivers })));
+const Fleet = lazy(() => import('./components/Fleet').then(m => ({ default: m.Fleet })));
+const MaintenanceLogs = lazy(() => import('./components/MaintenanceLogs').then(m => ({ default: m.MaintenanceLogs })));
+const VehicleDetails = lazy(() => import('./components/VehicleDetails').then(m => ({ default: m.VehicleDetails })));
+const BankAccounts = lazy(() => import('./components/Financial/BankAccounts').then(m => ({ default: m.BankAccounts })));
+const DocumentScanner = lazy(() => import('./components/DocumentScanner').then(m => ({ default: m.DocumentScanner })));
+const DeliveryRoute = lazy(() => import('./components/DeliveryRoute').then(m => ({ default: m.DeliveryRoute })));
+
+// Depois que o Início abriu, baixa em segundo plano as telas mais usadas,
+// para elas abrirem na hora quando a pessoa tocar.
+const prefetchCommonScreens = () => {
+  import('./components/History');
+  import('./components/Schedule');
+  import('./components/Settings');
+  import('./components/FreightCalculator');
+  import('./components/Clients');
+  import('./components/Financial/BankAccounts');
+};
+
+// Aparece por um instante enquanto uma tela é baixada pela primeira vez.
+export const ScreenLoading: React.FC = () => (
+  <div className="flex items-center justify-center py-24">
+    <Loader2 className="w-8 h-8 text-brand animate-spin" />
+  </div>
+);
 
 
 const SAFE_DEFAULT_SETTINGS: AppSettings = {
@@ -153,7 +181,8 @@ export default function App() {
       NOTICES: '/notices',
       ADMIN: '/admin',
       PARTNERS: '/partners',
-      DELIVERY_ROUTE: '/rota'
+      DELIVERY_ROUTE: '/rota',
+      SCANNER: '/digitalizar'
     };
     return map[v] || '/';
   };
@@ -181,7 +210,8 @@ export default function App() {
       '/notices': 'NOTICES',
       '/admin': 'ADMIN',
       '/partners': 'PARTNERS',
-      '/rota': 'DELIVERY_ROUTE'
+      '/rota': 'DELIVERY_ROUTE',
+      '/digitalizar': 'SCANNER'
     };
     return map[path] || 'DASHBOARD';
   };
@@ -217,6 +247,14 @@ export default function App() {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [maintenanceLogs, setMaintenanceLogs] = useState<MaintenanceLog[]>([]);
+  const homeExpenses = useMemo(() => [...expenses, ...paidMaintenanceExpenses(accountsPayable, maintenanceLogs)], [expenses, accountsPayable, maintenanceLogs]);
+  const historyBills = useMemo(() => tagMaintenanceBills(accountsPayable, maintenanceLogs), [accountsPayable, maintenanceLogs]);
+  // Excluiu a manutenção: a conta que nasceu dela sai junto.
+  const deleteMaintenanceBill = async (logId: string) => {
+    if (!billOfLog(logId, accountsPayable)) return;
+    const { error } = await supabase.from('contas_a_pagar').delete().eq('id', logId);
+    if (error) toastError('A manutenção foi excluída, mas a conta continua no Contas. Apague por lá.');
+  };
   const [vehicleInspections, setVehicleInspections] = useState<VehicleInspection[]>([]);
   const [odometerReadings, setOdometerReadings] = useState<OdometerReading[]>([]);
   const [maintenancePlans, setMaintenancePlans] = useState<VehicleMaintenancePlan[]>([]);
@@ -468,13 +506,106 @@ export default function App() {
     setLoadingData(true);
     setSyncing(true);
 
-    // Fetch Settings
-    const { data: settingsData } = await supabase
-      .from('settings')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .single();
+    // Busca tudo ao mesmo tempo (antes era um por um, e cada busca esperava a anterior).
+    const [
+      { data: settingsData },
+      { data: freightsData },
+      { data: expensesData },
+      { data: bookingsData },
+      { data: payablesData },
+      { data: ofretejaData },
+      { data: extraIncomesData },
+      { data: clientsData },
+      { data: driversData },
+      { data: vehiclesData },
+      { data: maintenanceData },
+      { data: inspectionsData },
+      { data: odometerData },
+      { data: plansData },
+      { data: issuesData },
+      { data: documentsData },
+    ] = await Promise.all([
+      supabase
+        .from('settings')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .single(),
+      supabase
+        .from('freights')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('date', { ascending: false }),
+      supabase
+        .from('expenses')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('date', { ascending: false }),
+      supabase
+        .from('bookings')
+        .select('*')
+        .eq('user_id', currentUser.id),
+      supabase
+        .from('contas_a_pagar')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('due_date', { ascending: true }),
+      supabase
+        .from('fretes_ofreteja')
+        .select('*, empresas_ofreteja(*), categorias_veiculos(*)')
+        .eq('user_id', currentUser.id)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('entradas_extras')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('date', { ascending: false }),
+      supabase
+        .from('clients')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('name', { ascending: true }),
+      supabase
+        .from('drivers')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('name', { ascending: true }),
+      supabase
+        .from('vehicles')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('maintenance_logs')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('date', { ascending: false }),
+      supabase
+        .from('vehicle_inspections')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('date', { ascending: false }),
+      supabase
+        .from('vehicle_odometer_readings')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('reading_date', { ascending: true }),
+      supabase
+        .from('vehicle_maintenance_plans')
+        .select('*')
+        .eq('user_id', currentUser.id),
+      supabase
+        .from('vehicle_inspection_issues')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('vehicle_documents')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('expiry_date', { ascending: true }),
+    ]);
 
+    // Settings
     if (settingsData) {
       setSettings({
         defaultCompanyPercent: settingsData.default_company_percent,
@@ -496,13 +627,7 @@ export default function App() {
       });
     }
 
-    // Fetch Freights
-    const { data: freightsData } = await supabase
-      .from('freights')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('date', { ascending: false });
-
+    // Freights
     if (freightsData) {
       setFreights(freightsData.map(f => ({
         ...f,
@@ -525,23 +650,12 @@ export default function App() {
       } as Freight)));
     }
 
-    // Fetch Expenses
-    const { data: expensesData } = await supabase
-      .from('expenses')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('date', { ascending: false });
-
+    // Expenses
     if (expensesData) {
       setExpenses(expensesData as Expense[]);
     }
 
-    // Fetch Bookings
-    const { data: bookingsData } = await supabase
-      .from('bookings')
-      .select('*')
-      .eq('user_id', currentUser.id);
-
+    // Bookings
     if (bookingsData) {
       const mappedBookings = bookingsData.map(b => ({
         ...b,
@@ -550,13 +664,7 @@ export default function App() {
       setBookings(mappedBookings as Booking[]);
     }
 
-    // Fetch Accounts Payable
-    const { data: payablesData } = await supabase
-      .from('contas_a_pagar')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('due_date', { ascending: true });
-
+    // Accounts Payable
     if (payablesData) {
       setAccountsPayable(payablesData.map(p => ({
         ...p,
@@ -564,102 +672,45 @@ export default function App() {
       })) as AccountPayable[]);
     }
 
-    // Fetch O FreteJá Freights (with joins)
-    const { data: ofretejaData } = await supabase
-      .from('fretes_ofreteja')
-      .select('*, empresas_ofreteja(*), categorias_veiculos(*)')
-      .eq('user_id', currentUser.id)
-      .order('created_at', { ascending: false });
-
+    // O FreteJá Freights (with joins)
     if (ofretejaData) {
       setOfretejaFreights(ofretejaData as OFretejaFreight[]);
     }
 
-    // Fetch Extra Incomes
-    const { data: extraIncomesData } = await supabase
-      .from('entradas_extras')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('date', { ascending: false });
-
+    // Extra Incomes
     if (extraIncomesData) {
       setExtraIncomes(extraIncomesData as ExtraIncome[]);
     }
 
-    // Fetch Clients
-    const { data: clientsData } = await supabase
-      .from('clients')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('name', { ascending: true });
-
+    // Clients
     if (clientsData) {
       setClients(clientsData as Client[]);
     }
 
-    // Fetch Drivers
-    const { data: driversData } = await supabase
-      .from('drivers')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('name', { ascending: true });
+    // Drivers
     if (driversData) {
       setDrivers(driversData as Driver[]);
     }
 
-    // Fetch Vehicles
-    const { data: vehiclesData } = await supabase
-      .from('vehicles')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('created_at', { ascending: false });
+    // Vehicles
     if (vehiclesData) setVehicles(vehiclesData as Vehicle[]);
 
-    // Fetch Maintenance Logs
-    const { data: maintenanceData } = await supabase
-      .from('maintenance_logs')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('date', { ascending: false });
+    // Maintenance Logs
     if (maintenanceData) setMaintenanceLogs(maintenanceData as MaintenanceLog[]);
 
-    // Fetch Vehicle Inspections
-    const { data: inspectionsData } = await supabase
-      .from('vehicle_inspections')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('date', { ascending: false });
+    // Vehicle Inspections
     if (inspectionsData) setVehicleInspections(inspectionsData as VehicleInspection[]);
 
-    // Fetch Odometer Readings
-    const { data: odometerData } = await supabase
-      .from('vehicle_odometer_readings')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('reading_date', { ascending: true });
+    // Odometer Readings
     if (odometerData) setOdometerReadings(odometerData as OdometerReading[]);
 
-    // Fetch Maintenance Plans (1 por veiculo: proximo vencimento de revisao)
-    const { data: plansData } = await supabase
-      .from('vehicle_maintenance_plans')
-      .select('*')
-      .eq('user_id', currentUser.id);
+    // Maintenance Plans (1 por veiculo: proximo vencimento de revisao)
     if (plansData) setMaintenancePlans(plansData as VehicleMaintenancePlan[]);
 
-    // Fetch Inspection Issues (pendencias geradas por item reprovado)
-    const { data: issuesData } = await supabase
-      .from('vehicle_inspection_issues')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('created_at', { ascending: false });
+    // Inspection Issues (pendencias geradas por item reprovado)
     if (issuesData) setInspectionIssues(issuesData as InspectionIssue[]);
 
-    // Fetch Vehicle Documents (seguro/licenciamento/IPVA)
-    const { data: documentsData } = await supabase
-      .from('vehicle_documents')
-      .select('*')
-      .eq('user_id', currentUser.id)
-      .order('expiry_date', { ascending: true });
+    // Vehicle Documents (seguro/licenciamento/IPVA)
     if (documentsData) setVehicleDocuments(documentsData as VehicleDocument[]);
 
     setSyncing(false);
@@ -677,6 +728,13 @@ export default function App() {
     if (currentUser) {
       fetchData();
     }
+  }, [currentUser?.id]);
+
+  // Telas mais usadas: baixa em segundo plano uns segundos depois de entrar.
+  useEffect(() => {
+    if (!currentUser) return;
+    const t = window.setTimeout(prefetchCommonScreens, 3000);
+    return () => window.clearTimeout(t);
   }, [currentUser?.id]);
 
   // Dark Mode
@@ -703,6 +761,18 @@ export default function App() {
   // "Minha rota de hoje": o fechamento do dia vira um frete comum.
   const routesEnabled = routesFeatureEnabled(currentUser?.role);
   const hasRoutes = userHasRoutesPlan(currentUser);
+
+  // Digitalizador de notas: só PRO (inclui os 7 dias de teste). No plano grátis o botão abre a janela do PRO.
+  const canScan = isActive || currentUser?.role === 'admin';
+  useEffect(() => {
+    if (view === 'SCANNER' && currentUser && !initializing && !canScan) navigate('/');
+  }, [view, currentUser, initializing, canScan, navigate]);
+  const [scanClient, setScanClient] = useState<string | undefined>();
+  const openScanner = (client?: string) => {
+    if (!canScan) return handleOpenUpgrade('FEATURE');
+    setScanClient(client);
+    setView('SCANNER');
+  };
   const handleCloseRouteDay = async (f: CloseDayFreight): Promise<boolean> => {
     if (!currentUser) return false;
     if (!isActive && countFreightsThisMonth(freights) >= FREE_MONTHLY_FREIGHTS) {
@@ -1011,6 +1081,19 @@ Obs: ${of.description || 'Sem observações'}`;
     );
   }
 
+  // Página "Seja um parceiro": por enquanto só abre para admin (ou com VITE_PARCEIROS_V2=on).
+  if (location.pathname === '/seja-parceiro' && partnersV2Enabled(currentUser?.role)) {
+    return <PartnerSignup onBack={() => { window.location.href = '/'; }} />;
+  }
+  // Página "Conferir código" do parceiro: pública, abre para qualquer pessoa.
+  // Portal do Parceiro: tem o próprio login. Por enquanto só admin usa (ver PartnerPortal).
+  if (location.pathname === '/parceiro') {
+    return <PartnerPortal user={currentUser} />;
+  }
+  if (location.pathname === '/conferir-codigo') {
+    return <CheckPartnerCode onBack={() => { window.location.href = '/'; }} />;
+  }
+
   if (!currentUser) {
     if (showLanding) {
       return <LandingPage onLogin={() => setShowLanding(false)} />;
@@ -1084,20 +1167,21 @@ Obs: ${of.description || 'Sem observações'}`;
     <>
       <Layout>
         <OfflineQueueBanner items={offlineQueue.items} syncing={offlineQueue.syncing} onRetry={offlineQueue.flush} />
+        {/* Fora da animação de troca de tela: dentro dela o aviso ficava preso na tela. */}
+        {syncing && (
+          <div className="fixed top-2 right-2 z-50 bg-brand/10 backdrop-blur-sm p-1.5 rounded-full flex items-center gap-1.5 border border-brand/20">
+            <Cloud className="w-3 h-3 text-brand animate-pulse" />
+            <span className="text-[8px] font-bold text-brand uppercase tracking-tighter">Sincronizando...</span>
+          </div>
+        )}
+        <Suspense fallback={<ScreenLoading />}>
         <AnimatePresence mode="wait">
-          {syncing && (
-            <div className="fixed top-2 right-2 z-50 bg-brand/10 backdrop-blur-sm p-1.5 rounded-full flex items-center gap-1.5 border border-brand/20">
-              <Cloud className="w-3 h-3 text-brand animate-pulse" />
-              <span className="text-[8px] font-bold text-brand uppercase tracking-tighter">Sincronizando...</span>
-            </div>
-          )}
-
           {view === 'DASHBOARD' && (
             <motion.div key="dashboard" variants={viewVariants} initial="initial" animate="animate" exit="exit">
               <Dashboard
                 user={currentUser}
                 freights={freights}
-                expenses={expenses}
+                expenses={homeExpenses}
                 accountsPayable={accountsPayable}
                 extraIncomes={extraIncomes}
                 settings={settings}
@@ -1111,6 +1195,7 @@ Obs: ${of.description || 'Sem observações'}`;
                 }}
                 onAddExpense={() => { setExpenseMode('default'); setView('ADD_EXPENSE'); }}
                 onAddFuel={() => { setExpenseMode('fuel'); setView('ADD_EXPENSE'); }}
+                onScanDocument={() => openScanner()}
                 pushPermission={push.permission}
                 onActivatePush={push.requestPermission}
                 onViewSchedule={() => setView('RECEIVABLES')}
@@ -1366,7 +1451,7 @@ Obs: ${of.description || 'Sem observações'}`;
                 freights={freights}
                 expenses={expenses}
                 extraIncomes={extraIncomes}
-                accountsPayable={accountsPayable}
+                accountsPayable={historyBills}
                 onDeleteExtraIncome={async (id) => {
                   if (!currentUser) return;
                   await supabase.from('entradas_extras').delete().eq('id', id);
@@ -1383,6 +1468,7 @@ Obs: ${of.description || 'Sem observações'}`;
                   fetchData();
                 }}
                 onEditFreight={(f) => { setFormData(f); setView('ADD_FREIGHT'); }}
+                onScanFreight={(f) => openScanner(f.client)}
                 settings={settings}
                 isPremium={isActive}
                 onRequestUpgrade={() => handleOpenUpgrade('FEATURE')}
@@ -1550,7 +1636,9 @@ Obs: ${of.description || 'Sem observações'}`;
 
           {view === 'PARTNERS' && currentUser && (
             <motion.div key="partners" variants={viewVariants} initial="initial" animate="animate" exit="exit">
-              <Partners user={currentUser} onBack={() => setView('SETTINGS')} />
+              {partnersV2Enabled(currentUser.role)
+                ? <Partners user={currentUser} onBack={() => setView('SETTINGS')} />
+                : <PartnersClassic user={currentUser} onBack={() => setView('SETTINGS')} />}
             </motion.div>
           )}
 
@@ -1584,6 +1672,8 @@ Obs: ${of.description || 'Sem observações'}`;
             <motion.div key="clients" variants={viewVariants} initial="initial" animate="animate" exit="exit">
               <Clients
                 clients={clients}
+                freights={freights}
+                issuerName={settings.issuerName}
                 onSaveClient={handleSaveClient}
                 onDeleteClient={handleDeleteClient}
                 onBack={() => setView('DASHBOARD')}
@@ -1730,6 +1820,7 @@ Obs: ${of.description || 'Sem observações'}`;
                   const deletedLog = maintenanceLogs.find(l => l.id === id);
                   const { error } = await supabase.from('maintenance_logs').delete().eq('id', id);
                   if (error) throw error;
+                  await deleteMaintenanceBill(id);
 
                   if (currentUser && deletedLog && (deletedLog.next_revision_km || deletedLog.next_revision_date)) {
                     const remaining = maintenanceLogs
@@ -1757,10 +1848,25 @@ Obs: ${of.description || 'Sem observações'}`;
                 logs={maintenanceLogs}
                 vehicles={vehicles}
                 plans={maintenancePlans}
-                onAddLog={async (l) => {
+                bills={accountsPayable}
+                onAddLog={async (l, payment) => {
                   if (!currentUser) return;
-                  const { error } = await supabase.from('maintenance_logs').insert([{ ...l, user_id: currentUser.id }]);
+                  const id = newId();
+                  const { error } = await supabase.from('maintenance_logs').insert([{ ...l, id, user_id: currentUser.id }]);
                   if (error) throw error;
+
+                  // Lança no Contas com o mesmo id da manutenção. Se só esta parte
+                  // falhar, a manutenção continua salva e o usuário é avisado.
+                  const bill = billForMaintenance({ ...l, id }, payment, vehicles.find(v => v.id === l.vehicle_id)?.plate);
+                  if (bill) {
+                    const { error: billError } = await supabase.from('contas_a_pagar').insert([{ ...bill, user_id: currentUser.id }]);
+                    if (billError) {
+                      console.error('Failed to create maintenance bill:', billError);
+                      toastError('A manutenção foi salva, mas não entrou no Contas. Lance por lá.');
+                    } else {
+                      toastSuccess(bill.status === 'pago' ? 'Manutenção salva e saída lançada no Contas.' : 'Manutenção salva. A conta está em Contas, na aba A pagar.');
+                    }
+                  }
 
                   if (l.km_at_service) {
                     const vehicle = vehicles.find(v => v.id === l.vehicle_id);
@@ -1808,6 +1914,7 @@ Obs: ${of.description || 'Sem observações'}`;
                   const deletedLog = maintenanceLogs.find(l => l.id === id);
                   const { error } = await supabase.from('maintenance_logs').delete().eq('id', id);
                   if (error) throw error;
+                  await deleteMaintenanceBill(id);
 
                   // Se o log excluido era a fonte do vencimento atual,
                   // recalcula a partir do log restante mais recente que
@@ -1851,6 +1958,12 @@ Obs: ${of.description || 'Sem observações'}`;
             </motion.div>
           )}
 
+          {view === 'SCANNER' && currentUser && canScan && (
+            <motion.div key="scanner" variants={viewVariants} initial="initial" animate="animate" exit="exit">
+              <DocumentScanner userId={currentUser.id} client={scanClient} onBack={() => setView(scanClient ? 'HISTORY' : 'DASHBOARD')} />
+            </motion.div>
+          )}
+
           {view === 'FINANCIAL' && currentUser && (
             <motion.div key="financial" variants={viewVariants} initial="initial" animate="animate" exit="exit">
               <BankAccounts user={currentUser} />
@@ -1863,6 +1976,7 @@ Obs: ${of.description || 'Sem observações'}`;
             </motion.div>
           )}
         </AnimatePresence>
+        </Suspense>
 
         {currentUser && (
           <MandatoryNoticeModal user={currentUser} />

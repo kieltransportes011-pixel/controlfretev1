@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { BLACK_FRIDAY_END } from '../utils/blackFriday';
 import { FREE_MONTHLY_FREIGHTS, FREE_HISTORY_DAYS } from '../utils/freePlan';
+import { brandLogo } from '../utils/christmasLogo';
 
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.controlfrete.app&hl=pt_BR';
 
@@ -325,7 +326,7 @@ const Navbar = ({ onLogin, blackFriday }: { onLogin: () => void; blackFriday: bo
             {blackFriday && <BlackFridayBar />}
             <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between">
                 <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="flex items-center gap-2.5">
-                    <img src="/logo-symbol.png" alt="" className="h-8 w-auto object-contain" />
+                    <img src={brandLogo('/logo-symbol.png')} alt="" className="h-8 w-auto object-contain" />
                     <span className="text-white font-extrabold tracking-tight text-lg">
                         Control <span className="text-blue-400">Frete</span>
                     </span>
@@ -989,13 +990,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
 
                 <footer className="border-t border-white/5 py-10 px-4 text-center pb-28 md:pb-10">
                     <div className="flex items-center justify-center gap-2 mb-4">
-                        <img src="/logo-symbol.png" alt="" className="h-6 w-auto object-contain" />
+                        <img src={brandLogo('/logo-symbol.png')} alt="" className="h-6 w-auto object-contain" />
                         <span className="font-extrabold text-white">
                             Control <span className="text-blue-400">Frete</span>
                         </span>
                     </div>
                     <div className="flex items-center justify-center gap-6 text-sm text-slate-500 mb-4">
                         <a href="/privacy" className="hover:text-white transition-colors">Privacidade</a>
+                        <a href="/termos" className="hover:text-white transition-colors">Termos de Uso</a>
                         <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Play Store</a>
                     </div>
                     <p className="text-xs text-slate-600">© {new Date().getFullYear()} Control Frete. Todos os direitos reservados.</p>

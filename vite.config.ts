@@ -22,6 +22,10 @@ export default defineConfig(({ mode }) => {
         // precisa (e não deve) do cache de PWA por cima.
         injectRegister: null,
         includeAssets: ['pwa-icon-512.png', 'pwa-icon-192.png'],
+        workbox: {
+          // Partes do digitalizador que o app não usa (detector por IA): não baixar para ninguém.
+          globIgnores: ['**/node_modules/**/*', '**/scanic-wasm_nn_*', '**/scanic-mlDetector*'],
+        },
         manifest: {
           name: 'Control Frete',
           short_name: 'ControlFrete',

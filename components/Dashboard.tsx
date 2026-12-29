@@ -25,7 +25,6 @@ import {
   ArrowUpRight,
   Loader2,
   Clock,
-  Briefcase,
   Landmark,
   Handshake,
   CalendarClock
@@ -45,6 +44,8 @@ import { getRenewalState } from '../utils/proRenewal';
 import { PushOptInCard } from './PushOptInCard';
 import { CheckoutRecoveryCard } from './CheckoutRecoveryCard';
 import { RouteEntryCard } from './RouteEntryCard';
+import { NewPartnerOfferCard, useNewPartnerOffers } from './NewPartnerOfferCard';
+import { partnersV2Enabled } from '../utils/partners';
 import type { PushPermission } from '../hooks/usePushNotifications';
 
 interface DashboardProps {
@@ -60,6 +61,7 @@ interface DashboardProps {
   onAddFreight: () => void;
   onAddExpense: () => void;
   onAddFuel?: () => void;
+  onScanDocument?: () => void;
   pushPermission?: PushPermission;
   onActivatePush?: () => Promise<PushPermission>;
   onViewSchedule: () => void;
@@ -81,7 +83,7 @@ interface DashboardProps {
   loading?: boolean;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, accountsPayable, extraIncomes, settings, vehicles, maintenanceLogs, maintenancePlans, onAddFreight, onAddExpense, onAddFuel, pushPermission = 'unsupported', onActivatePush, onViewSchedule, onOpenCalculator, onViewGoals, onUpgrade, onViewAgenda, onRequestUpgrade, onViewClients, onViewFleet, onViewMaintenance, onViewFinancial, onViewPartners, onViewHistory, onOpenAdmin, onOpenRoute, onAddExtraIncome, onDeleteExtraIncome, loading }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, accountsPayable, extraIncomes, settings, vehicles, maintenanceLogs, maintenancePlans, onAddFreight, onAddExpense, onAddFuel, onScanDocument, pushPermission = 'unsupported', onActivatePush, onViewSchedule, onOpenCalculator, onViewGoals, onUpgrade, onViewAgenda, onRequestUpgrade, onViewClients, onViewFleet, onViewMaintenance, onViewFinancial, onViewPartners, onViewHistory, onOpenAdmin, onOpenRoute, onAddExtraIncome, onDeleteExtraIncome, loading }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showBillAlert, setShowBillAlert] = useState(true);
   const [showExtraIncomeModal, setShowExtraIncomeModal] = useState(false);
@@ -276,9 +278,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
   // Atalhos: 6 por plano, para fechar 2 linhas de 3 no celular.
   const iconBox = (cls: string, node: React.ReactNode) => <span className={`w-9 h-9 rounded-lg text-white flex items-center justify-center ${cls}`}>{node}</span>;
   const calc: Shortcut = { key: 'calc', label: 'Calculadora', icon: '/assets/dashboard-icons/icon-lucro.webp', onClick: onOpenCalculator };
-  const clientes: Shortcut = { key: 'clientes', label: 'Clientes', icon: iconBox('bg-indigo-600', <Briefcase className="w-5 h-5" />), onClick: onViewClients };
+  const clientes: Shortcut = { key: 'clientes', label: 'Clientes', icon: '/assets/dashboard-icons/icon-clientes.webp', onClick: onViewClients };
   const contas: Shortcut = { key: 'contas', label: 'Contas', icon: '/assets/dashboard-icons/icon-contas.webp', onClick: onViewFinancial };
-  const parceiros: Shortcut = { key: 'parceiros', label: 'Parceiros', icon: '/assets/dashboard-icons/icon-parceiros.webp', onClick: onViewPartners };
+  const newPartnerOffers = useNewPartnerOffers(user.id, partnersV2Enabled(user.role));
+  const parceiros: Shortcut = { key: 'parceiros', label: 'Parceiros', icon: '/assets/dashboard-icons/icon-parceiros.webp', onClick: onViewPartners, badge: newPartnerOffers.items.length };
   const shortcuts: Shortcut[] = isActive
     ? [calc,
       { key: 'frota', label: 'Caminhões', icon: '/assets/dashboard-icons/icon-caminhoes.webp', onClick: onViewFleet },
@@ -354,6 +357,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
             onAddExpense={onAddExpense}
           />
           {onActivatePush && <PushOptInCard permission={pushPermission} freightCount={freights.length} onActivate={onActivatePush} />}
+          <NewPartnerOfferCard items={newPartnerOffers.items} onDismiss={newPartnerOffers.dismissAll} onOpen={onViewPartners} />
           {isTrial && trialDaysRemaining > 3 && trialBanner()}
         </AlertSlot>
   );
@@ -595,6 +599,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
         onAddExpense={onAddExpense}
         onAddExtraIncome={() => setShowExtraIncomeModal(true)}
         onAddFuel={onAddFuel}
+        onScanDocument={onScanDocument}
       />
     </div>
   );

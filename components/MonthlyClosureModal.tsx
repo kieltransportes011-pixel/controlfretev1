@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { Freight, Expense, AppSettings, ExtraIncome } from '../types';
 import { formatCurrency, formatDate } from '../utils';
 import { X, Printer, FileText, FileDown, Loader2 } from 'lucide-react';
-import { buildClosurePdf } from '../utils/pdfDocs';
+// O gerador de PDF só é baixado na hora de gerar o fechamento.
 import { saveOrShareFile } from '../utils/saveFile';
 import { Button } from './Button';
 
@@ -54,6 +54,7 @@ export const MonthlyClosureModal: React.FC<MonthlyClosureModalProps> = ({ month,
     const handlePdf = async () => {
         setPdfBusy(true);
         try {
+            const { buildClosurePdf } = await import('../utils/pdfDocs');
             const blob = await buildClosurePdf({ title: title || 'Relatório Financeiro', period: monthName, docId, freights, expenses, extraIncomes, settings });
             await saveOrShareFile(blob, `control-frete-${(title || 'relatorio').toLowerCase().normalize('NFD').replace(/[^\w]+/g, '-')}-${docId}.pdf`, title || 'Relatório Financeiro');
         } finally {

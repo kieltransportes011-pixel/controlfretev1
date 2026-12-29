@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, ArrowRight, ArrowLeft, Plus, Truck, Fuel, Coins, Lock, FileText } from 'lucide-react';
+import { brandLogo } from '../utils/christmasLogo';
 
 // Tour "Conheça o Control Frete": telas curtas mostrando cada parte do app.
 // Abre sozinho no primeiro acesso de contas novas (uma vez por aparelho) e
@@ -72,7 +73,7 @@ const DivisionExample = () => (
 
 const STEPS: Step[] = [
     {
-        visual: <img src="/logo-official.png" alt="Control Frete" className="h-16 w-auto object-contain" />,
+        visual: <img src={brandLogo('/logo-official.png')} alt="Control Frete" className="h-16 w-auto object-contain" />,
         title: 'Bem-vindo ao Control Frete',
         text: 'Aqui você anota seus fretes e gastos e descobre quanto sobra de verdade no seu bolso. Veja em 1 minuto como funciona.',
     },

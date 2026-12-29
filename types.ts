@@ -180,7 +180,7 @@ export interface Client {
   created_at: string;
 }
 
-export type ViewState = 'DASHBOARD' | 'ADD_FREIGHT' | 'ADD_EXPENSE' | 'HISTORY' | 'RECEIVABLES' | 'SETTINGS' | 'CALCULATOR' | 'AGENDA' | 'GOALS' | 'PAYMENT' | 'ADMIN' | 'SUPPORT' | 'NOTICES' | 'FREIGHT_INTEGRATION' | 'CLIENTS' | 'FLEET' | 'VEHICLE_DETAILS' | 'MAINTENANCE' | 'FINANCIAL' | 'PARTNERS' | 'DRIVERS' | 'DELIVERY_ROUTE';
+export type ViewState = 'DASHBOARD' | 'ADD_FREIGHT' | 'ADD_EXPENSE' | 'HISTORY' | 'RECEIVABLES' | 'SETTINGS' | 'CALCULATOR' | 'AGENDA' | 'GOALS' | 'PAYMENT' | 'ADMIN' | 'SUPPORT' | 'NOTICES' | 'FREIGHT_INTEGRATION' | 'CLIENTS' | 'FLEET' | 'VEHICLE_DETAILS' | 'MAINTENANCE' | 'FINANCIAL' | 'PARTNERS' | 'DRIVERS' | 'DELIVERY_ROUTE' | 'SCANNER';
 
 export interface BankAccount {
   id: string;
@@ -423,3 +423,19 @@ export interface VehicleDocument {
   created_at: string;
 }
 
+
+export interface PartnerApplication {
+  id: string;
+  company_name: string;
+  contact_name: string;
+  whatsapp: string;
+  category: string;
+  city?: string;
+  state?: string;
+  offer_idea?: string;
+  status: 'novo' | 'em_conversa' | 'aprovado' | 'recusado';
+  partner_id?: string;
+  admin_notes?: string;
+  created_at: string;
+  updated_at: string;
+}
