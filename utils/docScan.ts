@@ -1,10 +1,4 @@
 // Digitalizador de notas: regras puras (sem tela), usadas pelo DocumentScanner.
-//
-// Lançamento: fica escondido até VITE_DIGITALIZADOR=on na Vercel.
-// Administradores (role = admin) já enxergam, para testar antes.
-
-export const scannerFeatureEnabled = (role?: string) =>
-  (import.meta as any).env?.VITE_DIGITALIZADOR === 'on' || role === 'admin';
 
 export interface Pt { x: number; y: number }
 export interface Corners { topLeft: Pt; topRight: Pt; bottomRight: Pt; bottomLeft: Pt }
