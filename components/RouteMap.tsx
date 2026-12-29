@@ -1,4 +1,4 @@
-// Mapa da "Minha rota de hoje" (Leaflet + OpenStreetMap: sem custo do Google).
+// Mapa da "Minha rota de hoje" (Leaflet + desenho do Mapbox: sem custo do Google).
 // As coordenadas das paradas vêm do "Ordenar". Carregado só quando aparece na tela.
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
@@ -20,6 +20,19 @@ interface Props {
   className?: string;
   interactive?: boolean;
 }
+
+// Chave pública do Mapbox, configurada na Vercel (VITE_MAPBOX_TOKEN).
+// Sem chave, volta para o OpenStreetMap, que serve só para teste.
+const MAPBOX_TOKEN: string = (import.meta as any).env?.VITE_MAPBOX_TOKEN || '';
+
+const baseLayer = () => MAPBOX_TOKEN
+  ? L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/{z}/{x}/{y}@2x?access_token=${MAPBOX_TOKEN}`, {
+      tileSize: 512,
+      zoomOffset: -1,
+      maxZoom: 20,
+      attribution: '© <a href="https://www.mapbox.com/about/maps/" target="_blank">Mapbox</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+    })
+  : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
 
 const pinHtml = (s: MapStop, selected: boolean) => {
   const base = 'display:flex;align-items:center;justify-content:center;border-radius:9999px;font:800 11px Inter,system-ui,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.35);';
@@ -49,10 +62,7 @@ const RouteMap: React.FC<Props> = ({ stops, selectedId, onSelect, className, int
       boxZoom: false,
       keyboard: false,
     });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '© OpenStreetMap',
-    }).addTo(m);
+    baseLayer().addTo(m);
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
     // O tamanho do mapa pode mudar depois de montar (abas, animação)
