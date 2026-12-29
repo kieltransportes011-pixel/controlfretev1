@@ -29,7 +29,7 @@ interface HistoryProps {
   settings?: AppSettings;
   isPremium?: boolean;
   onRequestUpgrade?: () => void;
-  onScanFreight?: (freight: Freight) => void; // só aparece quando o digitalizador está liberado
+  onScanFreight?: (freight: Freight) => void;
 }
 
 const shortBRL = (v: number) => formatCurrency(v).replace(/,00$/, '');
@@ -219,7 +219,7 @@ export const History: React.FC<HistoryProps> = ({
                 <div className="flex flex-wrap gap-2 mt-3">
                   {onScanFreight && (
                     <button className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs font-black uppercase tracking-wide bg-blue-600 text-white" onClick={() => onScanFreight(r)} data-testid="digitalizar-nota">
-                      <ScanLine className="w-4 h-4" /> Digitalizar nota
+                      <ScanLine className="w-4 h-4" /> Digitalizar nota {!isPremium && <Lock className="w-3 h-3" />}
                     </button>
                   )}
                   <button className={actBtn} onClick={() => (isPremium ? setReceiptFreight(r) : onRequestUpgrade?.())} title={isPremium ? 'Gerar recibo' : 'Recurso PRO'}>

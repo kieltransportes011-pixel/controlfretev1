@@ -39,7 +39,6 @@ import { WhatsNewModal, WHATS_NEW_VERSION } from './components/WhatsNewModal';
 import { AppTour, shouldAutoOpenTour } from './components/AppTour';
 import type { CloseDayFreight } from './components/DeliveryRoute';
 import { hasRoutesPlan as userHasRoutesPlan, routesFeatureEnabled } from './utils/routesPlan';
-import { scannerFeatureEnabled } from './utils/docScan';
 import { redeemProCoupon } from './components/CouponRedeem';
 import { PENDING_COUPON_KEY, couponErrorMessage, formatDateBR, isValidCouponCode, normalizeCouponCode } from './utils/proCoupons';
 
@@ -763,9 +762,11 @@ export default function App() {
   const routesEnabled = routesFeatureEnabled(currentUser?.role);
   const hasRoutes = userHasRoutesPlan(currentUser);
 
-  // Digitalizador de notas: recurso PRO. Enquanto está em teste, só o administrador vê.
-  const scannerEnabled = scannerFeatureEnabled(currentUser?.role);
-  const canScan = scannerEnabled && (isActive || currentUser?.role === 'admin');
+  // Digitalizador de notas: só PRO (inclui os 7 dias de teste). No plano grátis o botão abre a janela do PRO.
+  const canScan = isActive || currentUser?.role === 'admin';
+  useEffect(() => {
+    if (view === 'SCANNER' && currentUser && !initializing && !canScan) navigate('/');
+  }, [view, currentUser, initializing, canScan, navigate]);
   const [scanClient, setScanClient] = useState<string | undefined>();
   const openScanner = (client?: string) => {
     if (!canScan) return handleOpenUpgrade('FEATURE');
@@ -1194,7 +1195,7 @@ Obs: ${of.description || 'Sem observações'}`;
                 }}
                 onAddExpense={() => { setExpenseMode('default'); setView('ADD_EXPENSE'); }}
                 onAddFuel={() => { setExpenseMode('fuel'); setView('ADD_EXPENSE'); }}
-                onScanDocument={scannerEnabled ? () => openScanner() : undefined}
+                onScanDocument={() => openScanner()}
                 pushPermission={push.permission}
                 onActivatePush={push.requestPermission}
                 onViewSchedule={() => setView('RECEIVABLES')}
@@ -1467,7 +1468,7 @@ Obs: ${of.description || 'Sem observações'}`;
                   fetchData();
                 }}
                 onEditFreight={(f) => { setFormData(f); setView('ADD_FREIGHT'); }}
-                onScanFreight={scannerEnabled ? (f) => openScanner(f.client) : undefined}
+                onScanFreight={(f) => openScanner(f.client)}
                 settings={settings}
                 isPremium={isActive}
                 onRequestUpgrade={() => handleOpenUpgrade('FEATURE')}

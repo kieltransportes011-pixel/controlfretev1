@@ -2,7 +2,7 @@
 // Rodar: node --experimental-strip-types --test tests/
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { A4_RATIO, isExpired, pageRatio, pdfPlacement, safeFileName, scanName, scannerFeatureEnabled } from '../utils/docScan.ts';
+import { A4_RATIO, isExpired, pageRatio, pdfPlacement, safeFileName, scanName } from '../utils/docScan.ts';
 
 // Fotografa uma folha w x h (cm) inclinada, com uma câmera de celular, e devolve os cantos na foto.
 const shoot = (w: number, h: number, tiltX: number, tiltY: number, spin = 0) => {
@@ -15,12 +15,6 @@ const shoot = (w: number, h: number, tiltX: number, tiltY: number, spin = 0) => 
   };
   return pageRatio({ topLeft: p(-w / 2, -h / 2), topRight: p(w / 2, -h / 2), bottomRight: p(w / 2, h / 2), bottomLeft: p(-w / 2, h / 2) }, W, H);
 };
-
-test('só o administrador vê enquanto não é lançado', () => {
-  assert.equal(scannerFeatureEnabled('admin'), true);
-  assert.equal(scannerFeatureEnabled('user'), false);
-  assert.equal(scannerFeatureEnabled(undefined), false);
-});
 
 test('folha A4 sai A4, de frente ou inclinada', () => {
   assert.equal(shoot(21, 29.7, 0, 0), A4_RATIO);
