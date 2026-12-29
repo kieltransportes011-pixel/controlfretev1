@@ -6,7 +6,7 @@ import {
     AlertTriangle, FileText, Activity, Bell, Trash2, Tag,
     Eye, Megaphone, Plus, DollarSign, Calendar, Zap,
     TrendingUp, TrendingDown, BarChart3, Terminal, Cpu,
-    Crosshair, Signal, Handshake, Star, Sparkles, RefreshCw, Ticket
+    Crosshair, Signal, Handshake, Star, Sparkles, RefreshCw, Ticket, Map as MapIcon
 } from 'lucide-react';
 import { SupportTicket, AdminLog, PlatformNotice, Partner, PartnerOffer, PartnerLead, PartnerApplication } from '../types';
 import { formatCurrency } from '../utils';
@@ -16,6 +16,7 @@ import { useToast } from '../contexts/ToastContext';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { isOfferExpired, formatWhatsapp, normalizeWhatsapp, PARTNER_CATEGORIES, partnersV2Enabled } from '../utils/partners';
 import { AdminCoupons } from './AdminCoupons';
+import { AdminRoutesUsage } from './AdminRoutesUsage';
 
 interface AdminDashboardProps {
     onBack: () => void;
@@ -38,7 +39,7 @@ interface AdminStats {
     leadsLast30d: number;
 }
 
-type TabView = 'SALES' | 'USERS' | 'SUPPORT' | 'LOGS' | 'NOTICES' | 'REFERRALS' | 'REVENUE' | 'PARTNERS' | 'COUPONS';
+type TabView = 'SALES' | 'USERS' | 'SUPPORT' | 'LOGS' | 'NOTICES' | 'REFERRALS' | 'REVENUE' | 'PARTNERS' | 'COUPONS' | 'ROUTES';
 type PartnersSubTab = 'PARTNERS' | 'OFFERS' | 'LEADS' | 'APPLICATIONS';
 
 const APPLICATION_STATUS_LABELS: Record<string, string> = {
@@ -997,6 +998,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
         { id: 'SUPPORT', label: 'Suporte', icon: MessageCircle, badge: stats.openTickets > 0 ? stats.openTickets : null },
         { id: 'REVENUE', label: 'Receita', icon: DollarSign },
         { id: 'COUPONS', label: 'Cupons', icon: Ticket },
+        { id: 'ROUTES', label: 'Rotas', icon: MapIcon },
         { id: 'REFERRALS', label: 'Indicações', icon: TrendingUp },
         { id: 'PARTNERS', label: 'Parceiros', icon: Handshake },
         { id: 'NOTICES', label: 'Avisos', icon: Megaphone },
@@ -1418,6 +1420,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack, currentU
 
                     {/* --- TAB CONTENT: COUPONS --- */}
                     {activeTab === 'COUPONS' && <AdminCoupons />}
+
+                    {/* --- TAB CONTENT: ROUTES (consumo do Google/Mapbox) --- */}
+                    {activeTab === 'ROUTES' && <AdminRoutesUsage />}
 
                     {/* --- TAB CONTENT: REFERRALS --- */}
                     {activeTab === 'REFERRALS' && (

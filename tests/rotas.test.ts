@@ -474,3 +474,24 @@ test('ganhos da semana: lê os fretes do "Fechar o dia"', () => {
   assert.equal(W.weekLabel('2026-11-30'), '30 de novembro a 6 de dezembro');
   assert.equal(W.weekLabel('2026-12-07'), '7 a 13 de dezembro');
 });
+
+test('consumo do Google no quadro de administrador', async () => {
+  const { summarizeUsage, monthStartSaoPaulo } = await import('../utils/routesUsage.ts');
+  const now = new Date('2026-12-16T15:00:00Z');
+  assert.equal(monthStartSaoPaulo(now).toISOString(), '2026-12-01T03:00:00.000Z');
+  assert.equal(monthStartSaoPaulo(now, 1).toISOString(), '2026-11-01T03:00:00.000Z');
+  const rows = [
+    { user_id: 'a', created_at: '', stops_count: 40, requests_count: 2 },
+    { user_id: 'a', created_at: '', stops_count: 10, requests_count: 1 },
+    { user_id: 'b', created_at: '', stops_count: 75, requests_count: 3 },
+  ];
+  const s = summarizeUsage(rows, now);
+  assert.equal(s.optimizations, 3);
+  assert.equal(s.requests, 6);
+  assert.equal(s.users, 2);
+  assert.equal(s.freeLeft, 4994);
+  assert.equal(s.costUsd, 0);
+  assert.equal(s.topUsers[0].user_id, 'a');
+  const big = summarizeUsage([{ user_id: 'x', created_at: '', stops_count: 75, requests_count: 6000 }], now);
+  assert.equal(big.costUsd, 10);
+});
