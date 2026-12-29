@@ -231,7 +231,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
     setRoute(r.route);
     if (r.skipped > 0) {
       if (hasRoutesPlan) toastError(`A rota vai até ${MAX_ROUTE_STOPS} paradas. ${r.skipped} ficaram de fora.`);
-      else toastError(`Sem o PRO Entregas a rota vai até ${FREE_ROUTE_STOP_LIMIT} paradas. ${r.skipped} ficaram de fora.`);
+      else toastError(`Sem o PRO Rotas a rota vai até ${FREE_ROUTE_STOP_LIMIT} paradas. ${r.skipped} ficaram de fora.`);
     } else {
       const m = r.merged ? ` · ${r.merged} ${r.merged === 1 ? 'entrega juntada' : 'entregas juntadas'} no mesmo prédio` : '';
       toastSuccess(`${r.added} ${r.added === 1 ? 'parada adicionada' : 'paradas adicionadas'}${m}`);
@@ -246,7 +246,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
     if (!route) return null;
     const r = addStops(route, items, limit);
     if (r.added + r.merged === 0) {
-      toastError(hasRoutesPlan ? `A rota vai até ${MAX_ROUTE_STOPS} paradas.` : `Sem o PRO Entregas a rota vai até ${FREE_ROUTE_STOP_LIMIT} paradas.`);
+      toastError(hasRoutesPlan ? `A rota vai até ${MAX_ROUTE_STOPS} paradas.` : `Sem o PRO Rotas a rota vai até ${FREE_ROUTE_STOP_LIMIT} paradas.`);
       return null;
     }
     setRoute(r.route);
@@ -403,8 +403,8 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
         {!hasRoutesPlan && (
           <div className="rounded-2xl border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-900/20 p-4 text-sm text-slate-700 dark:text-slate-200" data-testid="rota-aviso-plano">
             <p className="font-black flex items-center gap-2"><Crown className="w-4 h-4 text-brand dark:text-blue-400" /> Seu plano: até {FREE_ROUTE_STOP_LIMIT} paradas por rota</p>
-            <p className="mt-1 text-slate-600 dark:text-slate-300">Com o PRO Entregas: até {MAX_ROUTE_STOPS} paradas e o app coloca as paradas na melhor ordem.</p>
-            <button onClick={onUpgrade} className="mt-3 text-brand dark:text-blue-400 font-black">Conhecer o PRO Entregas</button>
+            <p className="mt-1 text-slate-600 dark:text-slate-300">Com o PRO Rotas: até {MAX_ROUTE_STOPS} paradas e o app coloca as paradas na melhor ordem.</p>
+            <button onClick={onUpgrade} className="mt-3 text-brand dark:text-blue-400 font-black">Conhecer o PRO Rotas</button>
           </div>
         )}
       </div>
@@ -644,7 +644,7 @@ export const DeliveryRoute: React.FC<DeliveryRouteProps> = ({ user, hasRoutesPla
               </div>
             )}
             {!hasRoutesPlan && (
-              <p className="text-xs text-slate-500 px-1" data-testid="rota-limite">{route.stops.length} de {FREE_ROUTE_STOP_LIMIT} paradas do seu plano. <button onClick={onUpgrade} className="text-brand dark:text-blue-400 font-black">PRO Entregas: até {MAX_ROUTE_STOPS} e ordenar sozinho</button></p>
+              <p className="text-xs text-slate-500 px-1" data-testid="rota-limite">{route.stops.length} de {FREE_ROUTE_STOP_LIMIT} paradas do seu plano. <button onClick={onUpgrade} className="text-brand dark:text-blue-400 font-black">PRO Rotas: até {MAX_ROUTE_STOPS} e ordenar sozinho</button></p>
             )}
             {done.length > 0 && (
               <>

@@ -1,4 +1,4 @@
-// Ordenar as paradas da "Minha rota de hoje" (PRO Entregas).
+// Ordenar as paradas da "Minha rota de hoje" (PRO Rotas).
 //
 // Usa o Routes API do Google (computeRoutes com optimizeWaypointOrder), que
 // cobra UMA consulta por pedido no nível "Pro" (US$ 10 a cada 1.000, com 5.000

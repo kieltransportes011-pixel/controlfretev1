@@ -98,7 +98,7 @@ serve(async (req) => {
                     plano: 'pro',
                     status_assinatura: 'ativa',
                     premium_until: premiumUntil.toISOString(),
-                    // PRO Entregas (ou upgrade): o gestor de rotas vale o mesmo prazo.
+                    // PRO Rotas (ou upgrade): o gestor de rotas vale o mesmo prazo.
                     ...(getPaidTier(payment.metadata) !== 'pro' ? { rotas_until: premiumUntil.toISOString() } : {}),
                     last_payment_id: payment.payment_id
                 }).eq('id', userId);
