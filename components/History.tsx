@@ -131,7 +131,7 @@ export const History: React.FC<HistoryProps> = ({
       const rows: AccountingRow[] = visibleItems.map(({ kind, raw: i }) => {
         if (kind === 'FREIGHT') return { date: i.date, kind: 'FRETE', description: i.client || 'Frete', origin: i.origin, destination: i.destination, value: i.totalValue || 0, received: i.receivedValue ?? 0, pending: i.pendingValue ?? 0, status: i.status || 'PAID' };
         if (kind === 'EXTRA') return { date: i.date, kind: 'ENTRADA_EXTRA', description: i.description, value: i.value || 0 };
-        if (kind === 'BILL') return { date: i.due_date, kind: 'CONTA_PAGA', description: i.description, value: i.value || 0 };
+        if (kind === 'BILL') return { date: i.due_date, kind: 'CONTA_PAGA', category: i.category, description: i.description, value: i.value || 0 };
         return { date: i.date, kind: 'DESPESA', category: i.category, description: i.description, value: i.value || 0 };
       });
       const csv = buildAccountingCsv(rows, { name: settings?.issuerName, doc: settings?.issuerDoc, period: periodName });
