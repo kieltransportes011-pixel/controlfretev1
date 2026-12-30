@@ -27,10 +27,13 @@ import {
     Smartphone,
     Sparkles,
     Tag,
-    XCircle,
+    Minus,
+    Package,
 } from 'lucide-react';
-import { BLACK_FRIDAY_END } from '../utils/blackFriday';
+import { BLACK_FRIDAY_END, getPlanPrices } from '../utils/blackFriday';
 import { FREE_MONTHLY_FREIGHTS, FREE_HISTORY_DAYS } from '../utils/freePlan';
+import { ROUTES_ANNUAL_PRICE, ROUTES_MONTHLY_PRICE, formatBRL } from '../utils/routesPlan';
+import { FREE_ROUTE_STOP_LIMIT, MAX_OPTIMIZATIONS_PER_DAY, MAX_ROUTE_STOPS } from '../utils/deliveryRoute';
 import { brandLogo } from '../utils/christmasLogo';
 
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.controlfrete.app&hl=pt_BR';
@@ -162,9 +165,36 @@ const steps = [
     { icon: TrendingUp, title: 'Veja quanto sobrou', desc: 'O app separa o que é da empresa, do motorista e da reserva, e mostra seu lucro.' },
 ];
 
+// Versão nova do Android (PRO Rotas, digitalizador e manutenção no Contas).
+// Quando ela aparecer na Play Store, troque para true: os avisos "em breve no Android" somem.
+const ANDROID_UPDATE_LIVE = false;
+
 // Lista curta de novidades — atualizar aqui a cada versão nova do app.
-// Mais recente primeiro.
-const novidadesData = [
+// Mais recente primeiro. nextAndroid = já está no site e chega ao Android na próxima atualização.
+const novidadesData: { date: string; title: string; desc: string; nextAndroid?: boolean }[] = [
+    {
+        date: 'Dez 2026',
+        title: 'PRO Rotas para entregas',
+        desc: `Monte a rota do dia com até ${MAX_ROUTE_STOPS} paradas. O app coloca na melhor ordem, mostra o mapa e o horário previsto de cada entrega.`,
+        nextAndroid: true,
+    },
+    {
+        date: 'Dez 2026',
+        title: 'Digitalizador de notas',
+        desc: 'Tire foto da nota ou do canhoto. O app recorta, limpa a imagem e gera um PDF pronto para enviar. Incluso no PRO.',
+        nextAndroid: true,
+    },
+    {
+        date: 'Dez 2026',
+        title: 'Manutenção direto no Contas',
+        desc: 'Registrou a manutenção do caminhão, a saída já entra no Contas: paga na hora ou com vencimento. Incluso no PRO.',
+        nextAndroid: true,
+    },
+    {
+        date: 'Dez 2026',
+        title: 'Tela de Clientes',
+        desc: 'A lista se monta sozinha pelos seus fretes. Veja quem está devendo e cobre pelo WhatsApp.',
+    },
     {
         date: 'Nov 2026',
         title: 'Gestão de Frota completa',
@@ -175,17 +205,20 @@ const novidadesData = [
         title: 'Calculadora com endereço automático',
         desc: 'Digite o endereço de coleta e destino — o app sugere e já calcula a distância sozinho.',
     },
-    {
-        date: 'Out 2026',
-        title: 'Control Frete chegou à Play Store',
-        desc: 'App oficial disponível pra instalação, com atualizações automáticas a partir de agora.',
-    },
 ];
 
 const faqData = [
     {
         q: 'O Control Frete é gratuito?',
         a: `Sim. O plano gratuito é para sempre e não pede cartão, mas é básico: até ${FREE_MONTHLY_FREIGHTS} fretes por mês e histórico dos últimos ${FREE_HISTORY_DAYS} dias. Para fretes ilimitados, histórico completo, Gestão de Frota, Agenda, Metas e recibos em PDF, assine o PRO. Toda conta nova ganha 7 dias de PRO grátis para testar.`,
+    },
+    {
+        q: 'Qual a diferença entre o PRO e o PRO Rotas?',
+        a: `O PRO é para controlar fretes, contas e frota sem limite. O PRO Rotas tem tudo do PRO e mais o gestor de rotas para quem faz entregas porta a porta: até ${MAX_ROUTE_STOPS} paradas por rota, ordenação automática (até ${MAX_OPTIMIZATIONS_PER_DAY} vezes por dia), mapa da rota e quilômetros que faltam. Nos outros planos a rota vai até ${FREE_ROUTE_STOP_LIMIT} paradas, na ordem que você montar. O teste de 7 dias é do PRO e não inclui a ordenação automática.`,
+    },
+    {
+        q: 'Já sou PRO. Como passo para o PRO Rotas?',
+        a: 'Entre na sua conta pelo site e abra a tela de planos. Você paga só a diferença pelos meses que faltam do seu PRO, e o valor aparece antes de pagar.',
     },
     {
         q: 'Funciona no iPhone?',
@@ -422,7 +455,7 @@ const Hero = ({ onLogin, blackFriday }: { onLogin: () => void; blackFriday: bool
                             className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-4 py-1.5 mb-7"
                         >
                             <Sparkles className="w-4 h-4 text-blue-400" />
-                            <span className="text-xs sm:text-sm font-semibold text-blue-200">Novo: Gestão de Frota completa</span>
+                            <span className="text-xs sm:text-sm font-semibold text-blue-200">Novo: PRO Rotas para entregas</span>
                         </motion.div>
                     )}
 
@@ -737,7 +770,12 @@ const Novidades = () => (
                         whileHover={{ y: -6 }}
                         className="rounded-3xl p-6 border border-white/10 bg-white/[0.03] hover:border-blue-500/40 hover:bg-white/[0.05] transition-colors"
                     >
-                        <div className="text-xs font-bold text-blue-400 mb-3">{n.date}</div>
+                        <div className="flex flex-wrap items-center gap-2 mb-3">
+                            <span className="text-xs font-bold text-blue-400">{n.date}</span>
+                            {n.nextAndroid && !ANDROID_UPDATE_LIVE && (
+                                <span className="rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 text-[11px] font-semibold px-2.5 py-0.5">Já no site, em breve no Android</span>
+                            )}
+                        </div>
                         <h3 className="text-white font-bold text-lg mb-2">{n.title}</h3>
                         <p className="text-slate-400 text-sm leading-relaxed">{n.desc}</p>
                     </motion.div>
@@ -747,113 +785,212 @@ const Novidades = () => (
     </section>
 );
 
-const PlanList = ({ items, excluded = [], highlight = false }: { items: string[]; excluded?: string[]; highlight?: boolean }) => (
+const PlanList = ({ items, highlight = false }: { items: string[]; highlight?: boolean }) => (
     <ul className="space-y-3.5 mb-8 flex-1">
         {items.map((i) => (
             <li key={i} className={`flex items-start gap-3 text-sm ${highlight ? 'text-white' : 'text-slate-300'}`}>
                 <CheckCircle className={`w-5 h-5 shrink-0 ${highlight ? 'text-emerald-400' : 'text-slate-500'}`} /> {i}
             </li>
         ))}
-        {excluded.map((i) => (
-            <li key={i} className="flex items-start gap-3 text-sm text-slate-500">
-                <XCircle className="w-5 h-5 shrink-0 text-red-500/60" /> <span className="line-through decoration-red-500/50">{i}</span>
-            </li>
-        ))}
     </ul>
 );
 
-// Preço antigo riscado + preço novo (Black Friday)
-const Price = ({ reais, cents, oldPrice, big = false }: { reais: string; cents: string; oldPrice?: string; big?: boolean }) => (
-    <div className="mb-1">
-        {oldPrice && <div className="text-sm text-slate-500 line-through mb-0.5">de R$ {oldPrice}</div>}
-        <div className={`${big ? 'text-5xl' : 'text-4xl'} font-extrabold text-white`}>
-            {oldPrice && <span className="text-base font-bold text-amber-300 mr-1 align-middle">por</span>}
-            R$ {reais}
-            <span className={big ? 'text-2xl' : 'text-xl'}>,{cents}</span>
-        </div>
-    </div>
+// O que tem em cada plano. true = tem, false = não tem, texto = limite.
+// Se mudar um limite ou uma trava no app, mude aqui também.
+type PlanValue = boolean | string;
+interface CompareRow { label: string; free: PlanValue; pro: PlanValue; routes: PlanValue; isNew?: boolean }
+
+const compareGroups: { title: string; icon: React.ElementType; isNew?: boolean; rows: CompareRow[] }[] = [
+    {
+        title: 'Fretes e dinheiro',
+        icon: DollarSign,
+        rows: [
+            { label: 'Fretes por mês', free: String(FREE_MONTHLY_FREIGHTS), pro: 'Ilimitado', routes: 'Ilimitado' },
+            { label: 'Histórico', free: `${FREE_HISTORY_DAYS} dias`, pro: 'Completo', routes: 'Completo' },
+            { label: 'Despesas, contas a pagar e a receber', free: true, pro: true, routes: true },
+            { label: 'Clientes e cobrança pelo WhatsApp', free: true, pro: true, routes: true },
+            { label: 'Calculadora com endereço automático', free: true, pro: true, routes: true },
+            { label: 'Recibo, relatório em PDF e planilha', free: false, pro: true, routes: true },
+            { label: 'Digitalizador de notas em PDF', free: false, pro: true, routes: true, isNew: true },
+            { label: 'Agenda e Metas', free: false, pro: true, routes: true },
+        ],
+    },
+    {
+        title: 'Frota',
+        icon: Truck,
+        rows: [
+            { label: 'Caminhões, motoristas e documentos', free: false, pro: true, routes: true },
+            { label: 'Manutenção com alerta de revisão', free: false, pro: true, routes: true },
+            { label: 'Lucro por caminhão', free: false, pro: true, routes: true },
+        ],
+    },
+    {
+        title: 'Rotas de entrega',
+        icon: Package,
+        isNew: true,
+        rows: [
+            { label: 'Paradas por rota', free: `Até ${FREE_ROUTE_STOP_LIMIT}`, pro: `Até ${FREE_ROUTE_STOP_LIMIT}`, routes: `Até ${MAX_ROUTE_STOPS}` },
+            { label: 'Bipar pacote, aviso no WhatsApp e comprovante', free: true, pro: true, routes: true },
+            { label: 'Coloca as paradas na melhor ordem', free: false, pro: false, routes: true },
+            { label: 'Mapa da rota e km que faltam', free: false, pro: false, routes: true },
+        ],
+    },
+];
+
+const NewTag = () => (
+    <span className="inline-block rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold px-2 py-0.5 align-middle">Novo</span>
 );
 
-const Plans = ({ onLogin, blackFriday }: { onLogin: () => void; blackFriday: boolean }) => (
-    <section id="planos" className="relative py-20 sm:py-28 px-4 sm:px-6 border-t border-white/5 scroll-mt-28 overflow-hidden">
-        <div className="absolute left-1/2 top-1/3 -translate-x-1/2 w-[700px] h-[400px] rounded-full bg-blue-600/10 blur-[120px] pointer-events-none" />
-        <div className="relative max-w-6xl mx-auto">
-            <motion.div {...fadeUp} className="text-center mb-14">
-                {blackFriday ? (
-                    <>
-                        <span className="inline-block text-sm font-black tracking-wider bg-gradient-to-r from-amber-300 to-yellow-500 bg-clip-text text-transparent mb-3">BLACK FRIDAY</span>
-                        <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight mb-4">
-                            Plano PRO pela <span className="text-amber-300">metade do preço</span>
-                        </h2>
-                        <p className="text-slate-400 text-lg max-w-xl mx-auto mb-7">Só até 30 de novembro. Depois, o preço volta ao normal.</p>
-                        <Countdown boxed className="justify-center" />
-                    </>
-                ) : (
-                    <>
-                        <span className="inline-block text-sm font-bold text-blue-400 mb-3">Planos</span>
-                        <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight mb-4">Comece grátis. Cresça com o PRO.</h2>
-                        <p className="text-slate-400 text-lg max-w-xl mx-auto">Escolha o plano certo para a sua operação.</p>
-                    </>
-                )}
-            </motion.div>
+const CompareCell = ({ value, strong = false }: { value: PlanValue; strong?: boolean }) => (
+    <td className="px-1 sm:px-4 py-3.5 text-center align-middle">
+        {value === true ? (
+            <><CheckCircle className="w-5 h-5 mx-auto text-emerald-400" aria-hidden="true" /><span className="sr-only">Tem</span></>
+        ) : value === false ? (
+            <><Minus className="w-5 h-5 mx-auto text-slate-600" aria-hidden="true" /><span className="sr-only">Não tem</span></>
+        ) : (
+            <span className={`text-xs sm:text-sm font-bold ${strong ? 'text-white' : 'text-slate-300'}`}>{value}</span>
+        )}
+    </td>
+);
 
-            <div className="grid md:grid-cols-3 gap-6 items-stretch max-w-5xl mx-auto">
-                <motion.div {...fadeUp} className="rounded-3xl p-7 border border-white/10 bg-[#0a0e18] flex flex-col hover:border-white/25 transition-colors">
-                    <div className="text-sm font-bold text-slate-400 mb-4">Gratuito</div>
-                    <div className="text-4xl font-extrabold text-white mb-1">R$ 0</div>
-                    <div className="text-slate-500 text-sm mb-7">Para sempre, sem cartão</div>
-                    <PlanList
-                        items={[`Até ${FREE_MONTHLY_FREIGHTS} fretes por mês`, `Histórico dos últimos ${FREE_HISTORY_DAYS} dias`, 'Calculadora com endereço automático', 'Controle de despesas e clientes', '7 dias de teste PRO grátis']}
-                        excluded={['Fretes ilimitados', 'Histórico completo', 'Gestão de Frota e Manutenção', 'Agenda e Metas', 'Recibos e relatórios em PDF']}
-                    />
-                    <button onClick={onLogin} className="w-full rounded-2xl py-4 border border-white/15 text-white font-bold hover:bg-white hover:text-[#05070d] transition-colors">
-                        Começar grátis
-                    </button>
-                </motion.div>
+const PlansCompare = () => (
+    <motion.div {...fadeUp} className="max-w-5xl mx-auto mt-16 sm:mt-20">
+        <h3 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight text-center mb-8">O que tem em cada plano</h3>
+        <div className="rounded-3xl border border-white/10 bg-[#0a0e18] overflow-hidden">
+            <table className="w-full table-fixed" data-testid="comparar-planos">
+                <colgroup>
+                    <col className="w-[37%] sm:w-[46%]" />
+                    <col className="w-[21%] sm:w-[18%]" />
+                    <col className="w-[21%] sm:w-[18%]" />
+                    <col className="w-[21%] sm:w-[18%]" />
+                </colgroup>
+                <thead>
+                    <tr className="border-b border-white/10 text-xs sm:text-base">
+                        <th scope="col" className="px-3 sm:px-6 py-4 text-left"><span className="sr-only">Recurso</span></th>
+                        <th scope="col" className="px-1 py-4 font-bold text-slate-300">Gratuito</th>
+                        <th scope="col" className="px-1 py-4 font-bold text-blue-400">PRO</th>
+                        <th scope="col" className="px-1 py-4 font-bold text-emerald-300">PRO Rotas</th>
+                    </tr>
+                </thead>
+                {compareGroups.map((g) => {
+                    const Icon = g.icon;
+                    return (
+                        <tbody key={g.title}>
+                            <tr className="bg-white/[0.04]">
+                                <th scope="colgroup" colSpan={4} className="px-3 sm:px-6 py-3 text-left text-sm font-bold text-white">
+                                    <span className="flex items-center gap-2"><Icon className="w-4 h-4 text-blue-400" /> {g.title} {g.isNew && <NewTag />}</span>
+                                </th>
+                            </tr>
+                            {g.rows.map((r) => (
+                                <tr key={r.label} className="border-t border-white/5">
+                                    <th scope="row" className="px-3 sm:px-6 py-3.5 text-left text-xs sm:text-sm font-medium text-slate-300 leading-snug">
+                                        {r.label}
+                                        {r.isNew && <>{' '}<NewTag /></>}
+                                    </th>
+                                    <CompareCell value={r.free} />
+                                    <CompareCell value={r.pro} strong />
+                                    <CompareCell value={r.routes} strong />
+                                </tr>
+                            ))}
+                        </tbody>
+                    );
+                })}
+            </table>
+        </div>
+        <p className="text-center text-sm text-slate-400 mt-5 max-w-2xl mx-auto leading-relaxed">
+            Já é PRO? Para passar para o PRO Rotas você paga só a diferença pelos meses que faltam.
+            {!ANDROID_UPDATE_LIVE && ' As rotas de entrega e o digitalizador já funcionam no site e chegam ao app Android na próxima atualização.'}
+        </p>
+    </motion.div>
+);
 
-                <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.1 }} className="rounded-3xl p-7 border border-white/10 bg-[#0a0e18] flex flex-col hover:border-white/25 transition-colors">
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="text-sm font-bold text-slate-400">Mensal</div>
-                        {blackFriday && <div className="rounded-full bg-amber-400 text-black text-xs font-black px-2.5 py-0.5">-50%</div>}
+const Plans = ({ onLogin }: { onLogin: () => void }) => {
+    const [annual, setAnnual] = useState(true);
+    const prices = getPlanPrices();
+    const saving = ROUTES_MONTHLY_PRICE * 12 - ROUTES_ANNUAL_PRICE;
+    const period = annual ? '/ano' : '/mês';
+
+    return (
+        <section id="planos" className="relative py-20 sm:py-28 px-4 sm:px-6 border-t border-white/5 scroll-mt-28 overflow-hidden">
+            <div className="absolute left-1/2 top-1/3 -translate-x-1/2 w-[700px] h-[400px] rounded-full bg-blue-600/10 blur-[120px] pointer-events-none" />
+            <div className="relative max-w-6xl mx-auto">
+                <motion.div {...fadeUp} className="text-center mb-14">
+                    <span className="inline-block text-sm font-bold text-blue-400 mb-3">Planos</span>
+                    <h2 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight mb-4">Comece grátis. Cresça com o PRO.</h2>
+                    <p className="text-slate-400 text-lg max-w-xl mx-auto mb-8">Controle seus fretes com o PRO. Faz entregas porta a porta? Vá de PRO Rotas.</p>
+                    <div className="inline-flex rounded-full border border-white/10 bg-white/[0.04] p-1" role="group" aria-label="Forma de pagamento">
+                        {[{ v: false, l: 'Mensal' }, { v: true, l: 'Anual' }].map((o) => (
+                            <button
+                                key={o.l}
+                                onClick={() => setAnnual(o.v)}
+                                aria-pressed={annual === o.v}
+                                className={`rounded-full px-7 py-2.5 text-sm font-bold transition-colors ${annual === o.v ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'}`}
+                            >
+                                {o.l}
+                            </button>
+                        ))}
                     </div>
-                    {blackFriday ? <Price reais="4" cents="95" oldPrice="9,90" /> : <Price reais="9" cents="90" />}
-                    <div className="text-slate-500 text-sm mb-7">Cobrado mensalmente</div>
-                    <PlanList items={['Fretes ilimitados e histórico completo', 'Gestão de Frota completa', 'Alertas de revisão e lucro por caminhão', 'Agenda e Metas', 'Suporte dedicado']} />
-                    <button onClick={onLogin} className="w-full rounded-2xl py-4 border border-white/15 text-white font-bold hover:bg-white hover:text-[#05070d] transition-colors">
-                        {blackFriday ? 'Assinar com 50% off' : 'Assinar mensal'}
-                    </button>
                 </motion.div>
 
-                {/* Anual com borda animada */}
-                <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.2 }} className="relative rounded-3xl p-[2px] md:-translate-y-4 overflow-hidden group">
-                    <motion.div
-                        className={`absolute -inset-[100%] ${blackFriday ? 'bg-[conic-gradient(from_0deg,#fbbf24,#3b82f6,#facc15,#fbbf24)]' : 'bg-[conic-gradient(from_0deg,#3b82f6,#34d399,#38bdf8,#3b82f6)]'}`}
-                        animate={{ rotate: 360 }}
-                        transition={{ repeat: Infinity, duration: 6, ease: 'linear' }}
-                    />
-                    <div className="relative h-full rounded-[22px] p-7 bg-[#0a0e18] flex flex-col">
-                        {blackFriday ? (
-                            <div className="absolute top-5 right-5 rounded-full bg-amber-400 text-black text-xs font-black px-3 py-1">-50% Black Friday</div>
-                        ) : (
-                            <div className="absolute top-5 right-5 rounded-full bg-gradient-to-r from-blue-500 to-emerald-500 text-white text-xs font-bold px-3 py-1">Mais popular</div>
-                        )}
-                        <div className="text-sm font-bold text-blue-400 mb-4">Anual PRO</div>
-                        {blackFriday ? <Price big reais="24" cents="99" oldPrice="49,99" /> : <Price big reais="49" cents="99" />}
-                        <div className="text-emerald-400 text-sm font-semibold mb-7">Equivale a R$ {blackFriday ? '2,08' : '4,17'}/mês</div>
-                        <PlanList highlight items={['Economia de mais de 50% vs. mensal', 'Fretes ilimitados e histórico completo', 'Gestão de Frota completa', 'Alertas de revisão e lucro por caminhão', 'Agenda, Metas e Suporte dedicado']} />
-                        <button
-                            onClick={onLogin}
-                            className="relative overflow-hidden w-full rounded-2xl py-4 bg-blue-600 hover:bg-blue-500 text-white font-bold shadow-lg shadow-blue-600/30 transition-colors"
-                        >
-                            <span className="absolute inset-0 -translate-x-full group-hover:translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700" />
-                            <span className="relative">{blackFriday ? 'Garantir 50% off' : 'Garantir oferta'}</span>
+                <div className="grid md:grid-cols-3 gap-6 items-stretch max-w-5xl mx-auto">
+                    <motion.div {...fadeUp} className="rounded-3xl p-7 border border-white/10 bg-[#0a0e18] flex flex-col hover:border-white/25 transition-colors">
+                        <div className="text-sm font-bold text-slate-400 mb-4">Gratuito</div>
+                        <div className="text-4xl font-extrabold text-white mb-1">R$ 0</div>
+                        <div className="text-slate-400 text-sm mb-7">Para sempre, sem cartão</div>
+                        <PlanList items={[`Até ${FREE_MONTHLY_FREIGHTS} fretes por mês`, `Histórico dos últimos ${FREE_HISTORY_DAYS} dias`, 'Despesas, contas e clientes', 'Calculadora com endereço automático', '7 dias de teste PRO grátis']} />
+                        <button onClick={onLogin} className="w-full rounded-2xl py-4 border border-white/15 text-white font-bold hover:bg-white hover:text-[#05070d] transition-colors">
+                            Começar grátis
                         </button>
-                    </div>
-                </motion.div>
+                    </motion.div>
+
+                    {/* PRO com borda animada */}
+                    <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.1 }} className="relative rounded-3xl p-[2px] overflow-hidden group">
+                        <motion.div
+                            className="absolute -inset-[100%] bg-[conic-gradient(from_0deg,#3b82f6,#34d399,#38bdf8,#3b82f6)]"
+                            animate={{ rotate: 360 }}
+                            transition={{ repeat: Infinity, duration: 6, ease: 'linear' }}
+                        />
+                        <div className="relative h-full rounded-[22px] p-7 bg-[#0a0e18] flex flex-col">
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="text-sm font-bold text-blue-400">PRO</div>
+                                <div className="rounded-full bg-gradient-to-r from-blue-500 to-emerald-500 text-white text-xs font-bold px-3 py-1 -my-1">Mais popular</div>
+                            </div>
+                            <div className="text-4xl font-extrabold text-white mb-1 whitespace-nowrap">
+                                {annual ? prices.annual : prices.monthly}<span className="text-base font-semibold text-slate-400">{period}</span>
+                            </div>
+                            <div className="text-emerald-400 text-sm font-semibold mb-7">{annual ? `Equivale a ${prices.annualPerMonth}/mês` : 'Sem fidelidade'}</div>
+                            <PlanList highlight items={['Fretes ilimitados e histórico completo', 'Gestão de Frota e manutenção', 'Recibos, relatórios em PDF e planilha', 'Digitalizador de notas em PDF', 'Agenda, Metas e suporte dedicado']} />
+                            <button
+                                onClick={onLogin}
+                                className="relative overflow-hidden w-full rounded-2xl py-4 bg-blue-600 hover:bg-blue-500 text-white font-bold shadow-lg shadow-blue-600/30 transition-colors"
+                            >
+                                <span className="absolute inset-0 -translate-x-full group-hover:translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700" />
+                                <span className="relative">Assinar o PRO</span>
+                            </button>
+                        </div>
+                    </motion.div>
+
+                    <motion.div {...fadeUp} transition={{ ...fadeUp.transition, delay: 0.2 }} className="rounded-3xl p-7 border border-emerald-500/30 bg-[#0a0e18] flex flex-col hover:border-emerald-400/60 transition-colors">
+                        <div className="flex items-center justify-between mb-4">
+                            <div className="text-sm font-bold text-emerald-300">PRO Rotas</div>
+                            <div className="rounded-full bg-emerald-400 text-[#05070d] text-xs font-bold px-3 py-1 -my-1">Novo</div>
+                        </div>
+                        <div className="text-4xl font-extrabold text-white mb-1 whitespace-nowrap">
+                            {formatBRL(annual ? ROUTES_ANNUAL_PRICE : ROUTES_MONTHLY_PRICE)}<span className="text-base font-semibold text-slate-400">{period}</span>
+                        </div>
+                        <div className="text-emerald-400 text-sm font-semibold mb-7">{annual ? `Economize ${formatBRL(saving)} no ano` : 'Sem fidelidade'}</div>
+                        <PlanList highlight items={['Tudo do PRO', `Até ${MAX_ROUTE_STOPS} paradas por rota`, 'O app coloca as paradas na melhor ordem', 'Mapa da rota e km que faltam', 'Feito para quem entrega porta a porta']} />
+                        <button onClick={onLogin} className="w-full rounded-2xl py-4 bg-emerald-400 text-[#05070d] font-bold hover:bg-emerald-300 transition-colors">
+                            Assinar o PRO Rotas
+                        </button>
+                    </motion.div>
+                </div>
+
+                <PlansCompare />
             </div>
-        </div>
-    </section>
-);
+        </section>
+    );
+};
 
 const Faq = () => {
     const [open, setOpen] = useState<number | null>(0);
@@ -984,7 +1121,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
                 <Features />
                 <HowItWorks />
                 <Novidades />
-                <Plans onLogin={onLogin} blackFriday={blackFriday} />
+                <Plans onLogin={onLogin} />
                 <Faq />
                 <FinalCta onLogin={onLogin} blackFriday={blackFriday} />
 
