@@ -48,4 +48,15 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Câmera: bipar pacote (Rotas), foto do comprovante e digitalizar nota. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Local aproximado, só com o app aberto: ponto de partida do "Ordenar" (Rotas). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- Aparelho sem câmera ou sem GPS continua podendo instalar o app. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
 </manifest>

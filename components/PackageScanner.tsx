@@ -157,7 +157,7 @@ export const PackageScanner: React.FC<Props> = ({ route, setRoute, initialMode, 
         });
       } catch (e: any) {
         setCamError(e?.name === 'NotAllowedError'
-          ? 'O app não tem permissão para usar a câmera. Libere nas configurações do navegador, ou digite o código.'
+          ? 'O app não tem permissão para usar a câmera. Libere nas configurações do celular ou do navegador, ou digite o código.'
           : 'Não deu para abrir a câmera neste aparelho. Você pode digitar o código.');
       }
     })();

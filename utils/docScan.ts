@@ -34,6 +34,11 @@ export const pageRatio = (c: Corners, imgW: number, imgH: number): number => {
   return ratio;
 };
 
+// A página inteira, sem recorte (o Google já entrega a nota recortada).
+export const fullCorners = (w: number, h: number): Corners => ({
+  topLeft: { x: 0, y: 0 }, topRight: { x: w, y: 0 }, bottomRight: { x: w, y: h }, bottomLeft: { x: 0, y: h },
+});
+
 export const defaultCorners = (w: number, h: number): Corners => {
   const dx = w * 0.08, dy = h * 0.08;
   return { topLeft: { x: dx, y: dy }, topRight: { x: w - dx, y: dy }, bottomRight: { x: w - dx, y: h - dy }, bottomLeft: { x: dx, y: h - dy } };

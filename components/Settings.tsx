@@ -7,6 +7,7 @@ import {
 import { CouponRedeem } from './CouponRedeem';
 import { supabase } from '../supabase';
 import { getPlanPrices } from '../utils/blackFriday';
+import { isStoreApp } from '../utils/platform';
 import { maskPhone } from '../utils';
 import { useSubscription } from '../hooks/useSubscription';
 import { ActivityHistory } from './ActivityHistory';
@@ -486,7 +487,7 @@ export const Settings: React.FC<SettingsProps> = ({ settings, user, onSave, onNa
         {(!isActive || isTrial) && (
           <button onClick={() => onNavigate('PAYMENT')} className="mt-3 w-full py-2.5 rounded-xl bg-amber-400 text-amber-950 font-black text-sm flex items-center justify-center gap-2" data-testid="assinar-pro">
             <Crown className="w-4 h-4" />
-            {prices.blackFriday ? `Black Friday: PRO por ${prices.annual}/ano` : `Assinar o PRO (${prices.annual}/ano)`}
+            {isStoreApp ? 'Conhecer o PRO' : prices.blackFriday ? `Black Friday: PRO por ${prices.annual}/ano` : `Assinar o PRO (${prices.annual}/ano)`}
           </button>
         )}
       </div>

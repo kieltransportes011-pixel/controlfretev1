@@ -32,6 +32,7 @@ import {
 import { CardSkeleton } from './Skeleton';
 import { useSubscription } from '../hooks/useSubscription';
 import { getPlanPrices } from '../utils/blackFriday';
+import { isStoreApp } from '../utils/platform';
 import { FREE_MONTHLY_FREIGHTS, countFreightsThisMonth } from '../utils/freePlan';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ProfitHero, MoneyRow, AlertSlot, MonthsChart, LatestFreights, ShortcutGrid, Shortcut } from './Dashboard/HomePanels';
@@ -318,7 +319,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
           </div>
         </div>
         <button onClick={onUpgrade} className={`bg-white px-3 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 transition-colors shrink-0 ${ending ? 'text-orange-600' : 'text-brand'}`}>
-          {getPlanPrices().blackFriday ? `Black Friday: ${getPlanPrices().annual}` : `Assinar com Desconto (${getPlanPrices().annual})`}
+          {isStoreApp ? 'Conhecer o PRO' : getPlanPrices().blackFriday ? `Black Friday: ${getPlanPrices().annual}` : `Assinar com Desconto (${getPlanPrices().annual})`}
         </button>
       </div>
     );
@@ -346,7 +347,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, freights, expenses, 
               </button>
             </div>
           )}
-          <CheckoutRecoveryCard userId={user.id} isPro={!!user.isPremium} onFinish={onUpgrade} />
+          {!isStoreApp && <CheckoutRecoveryCard userId={user.id} isPro={!!user.isPremium} onFinish={onUpgrade} />}
           <ProRenewalCard state={renewalState} onRenew={onUpgrade} />
           {isTrial && trialDaysRemaining > 0 && trialDaysRemaining <= 3 && trialBanner()}
           <FirstStepsCard

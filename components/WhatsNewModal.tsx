@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Sparkles, X, Truck, Palette, Tag, Gift, ArrowRight } from 'lucide-react';
+import { Sparkles, X, Route, FileText, Wrench, ArrowRight } from 'lucide-react';
 import { isBlackFridayActive } from '../utils/blackFriday';
 
 // Janela "Novidades" que aparece ao abrir o app.
 // Cada pessoa vê uma vez por versão (fica salvo no próprio aparelho).
 // Para anunciar novidades de novo: troque WHATS_NEW_VERSION e o conteúdo de SECTIONS.
-export const WHATS_NEW_VERSION = '2026-11-28';
+export const WHATS_NEW_VERSION = '2027-01-02';
 const STORAGE_KEY = 'control_frete_novidades_vistas';
 
 interface Section {
@@ -18,41 +18,28 @@ interface Section {
 
 const SECTIONS: Section[] = [
     {
-        icon: Truck,
+        icon: Route,
         color: 'text-brand-secondary bg-brand-secondary/10',
-        title: 'Gestão de Frota mais completa',
+        title: 'Minha rota de hoje',
         items: [
-            'Cada veículo agora tem o seu motorista vinculado, e o app avisa se a placa já está cadastrada',
-            'Registro do odômetro e plano de revisão com aviso de Em dia, Em breve ou Vencida',
-            'Item reprovado no checklist vira uma pendência para você acompanhar',
-            'Informe litros e KM no abastecimento e veja o consumo médio (km/L) e o custo por KM do mês',
-            'Aviso no celular antes de vencer seguro, licenciamento, IPVA e CNH',
-            'Relatório do veículo com todos esses dados',
+            'Para quem faz entregas porta a porta: cole a lista de endereços e siga parada por parada',
+            'Bipe o pacote com a câmera para carregar o carro, achar e entregar',
+            'Avise "Estou chegando" pelo WhatsApp e guarde a foto do comprovante',
+            'No fim do dia, a rota vira um frete no seu histórico',
+            'No PRO Rotas são até 75 paradas, e o app coloca na melhor ordem',
         ],
     },
     {
-        icon: Palette,
+        icon: FileText,
         color: 'text-purple-600 bg-purple-500/10 dark:text-purple-400',
-        title: 'Visual novo',
-        items: [
-            'Ícones novos na tela inicial e no menu de baixo',
-            'Logo da marca do caminhão no card da Frota (Volvo, Scania, Mercedes, Iveco, DAF e outras)',
-        ],
+        title: 'Digitalizar nota (PRO)',
+        items: ['Tire a foto da nota: o app recorta, gera o PDF e você envia pelo WhatsApp ou e-mail. Fica no menu +'],
     },
     {
-        icon: Tag,
+        icon: Wrench,
         color: 'text-amber-600 bg-amber-500/10 dark:text-amber-400',
-        title: 'Black Friday',
-        items: ['PRO com 50% de desconto até 30/11: R$\u00A04,95 no mensal ou R$\u00A024,99 no anual'],
-        onlyDuringBlackFriday: true,
-    },
-    {
-        icon: Gift,
-        color: 'text-emerald-600 bg-emerald-500/10 dark:text-emerald-400',
-        title: 'Plano gratuito',
-        items: [
-            'Agora com até 5 fretes por mês e histórico dos últimos 30 dias. No PRO e no teste grátis de 7 dias, tudo continua liberado e sem limite.',
-        ],
+        title: 'Manutenção já entra no Contas',
+        items: ['Ao registrar uma manutenção da frota, a saída já é lançada no Contas, paga ou a pagar'],
     },
 ];
 

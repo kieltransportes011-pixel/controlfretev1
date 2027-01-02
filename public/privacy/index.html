@@ -82,7 +82,7 @@
 </header>
 
 <main>
-  <p class="updated">Última atualização: 13 de agosto de 2026</p>
+  <p class="updated">Última atualização: 2 de janeiro de 2027</p>
 
   <div class="card">
     <h2>1. Quem somos</h2>
@@ -97,7 +97,11 @@
       <li><strong>Dados financeiros que você registra:</strong> fretes, despesas, contas a pagar/receber, contas bancárias e metas — inseridos por você para o funcionamento do app.</li>
       <li><strong>Dados de pagamento:</strong> ao assinar um plano pago, os dados do cartão/PIX são processados diretamente pelo Mercado Pago ou Stripe — o Control Frete não armazena números de cartão.</li>
       <li><strong>Dados técnicos:</strong> registros de atividade da conta (login, alterações de plano) usados para segurança e suporte.</li>
+      <li><strong>Endereços de entrega:</strong> quando você usa a "Minha rota de hoje", os endereços das paradas. Eles ficam no seu aparelho e são enviados só para calcular a melhor ordem da rota.</li>
+      <li><strong>Localização aproximada:</strong> só se você permitir, só com o aplicativo aberto e só quando você toca em "Ordenar", para saber de onde a rota começa. Não acompanhamos seu trajeto, não usamos a localização em segundo plano e não a guardamos.</li>
+      <li><strong>Notificações:</strong> se você permitir, o identificador do seu aparelho para enviar avisos.</li>
     </ul>
+    <p><strong>Câmera e fotos.</strong> A câmera é usada só quando você escolhe bipar um pacote, fotografar uma entrega ou digitalizar uma nota. As imagens da câmera ao bipar não são gravadas. As fotos de comprovante (7 dias) e as notas digitalizadas (30 dias) ficam só no seu aparelho e não são enviadas aos nossos servidores. Você decide se quer compartilhá-las, por exemplo pelo WhatsApp. O logotipo e a foto de perfil que você escolher são guardados na sua conta.</p>
   </div>
 
   <div class="card">
@@ -122,7 +126,8 @@
     <ul>
       <li><strong>Supabase</strong> — hospedagem do banco de dados e autenticação.</li>
       <li><strong>Mercado Pago / Stripe</strong> — processamento de pagamentos de assinatura.</li>
-      <li><strong>Google</strong> — login opcional via conta Google (OAuth).</li>
+      <li><strong>Google</strong> — login opcional via conta Google (OAuth), envio de notificações e cálculo da ordem da rota (recebe os endereços das paradas e o ponto de partida). No aplicativo Android, a câmera de digitalizar notas é do Google e funciona no próprio aparelho.</li>
+      <li><strong>Mapbox</strong> — desenho do mapa da rota (recebe a região do mapa que está na tela).</li>
     </ul>
     <p class="subtext">Nenhum desses serviços tem permissão para usar seus dados para fins próprios de marketing.</p>
   </div>

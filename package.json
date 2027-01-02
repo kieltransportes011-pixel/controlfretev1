@@ -13,6 +13,7 @@
     "backup": "node scripts/backup-supabase.js"
   },
   "dependencies": {
+    "@capacitor-mlkit/document-scanner": "^8.2.2",
     "@capacitor/android": "^8.0.1",
     "@capacitor/app": "^8.1.1",
     "@capacitor/browser": "^8.0.4",

@@ -16,12 +16,12 @@ const blobToBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
 
 export type SaveResult = 'shared' | 'downloaded' | 'cancelled';
 
-export async function saveOrShareFile(blob: Blob, filename: string, title: string): Promise<SaveResult> {
+export async function saveOrShareFile(blob: Blob, filename: string, title: string, text?: string): Promise<SaveResult> {
   if (Capacitor.isNativePlatform()) {
     const data = await blobToBase64(blob);
     const written = await Filesystem.writeFile({ path: filename, data, directory: Directory.Cache });
     try {
-      await Share.share({ title, files: [written.uri], dialogTitle: title });
+      await Share.share({ title, text, files: [written.uri], dialogTitle: title });
       return 'shared';
     } catch {
       return 'cancelled';
@@ -33,7 +33,7 @@ export async function saveOrShareFile(blob: Blob, filename: string, title: strin
   const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
   if (isTouch && nav.canShare?.({ files: [file] })) {
     try {
-      await nav.share({ files: [file], title });
+      await nav.share({ files: [file], title, ...(text ? { text } : {}) });
       return 'shared';
     } catch (e: any) {
       if (e?.name === 'AbortError') return 'cancelled';
