@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { User } from '../types';
 import { Card } from './Card';
-import { Shield, Crown, ExternalLink, Ticket } from 'lucide-react';
+import { Shield, Crown, Ticket } from 'lucide-react';
 import { CouponRedeem } from './CouponRedeem';
 import { supabase } from '../supabase';
 import { PricingCard } from './PricingCard';
@@ -21,8 +21,8 @@ interface PaywallProps {
 
 // Google Play policy requires digital subscriptions purchased from inside an
 // Android app to go through Google Play Billing. We don't integrate that, so
-// on native Android the in-app checkout is replaced with a link to the
-// website instead — the app itself never initiates a purchase.
+// on native Android the in-app checkout is replaced with a
+// plain notice — no purchase and no link to an outside payment page.
 // Assinatura mensal automática: desligada até o Kiel aprovar e o teste no Mercado Pago passar.
 // Para ligar, definir VITE_PRO_SUBSCRIPTION=on no ambiente da Vercel.
 const SUBSCRIPTION_ENABLED = import.meta.env.VITE_PRO_SUBSCRIPTION === 'on';
@@ -108,26 +108,23 @@ export const Paywall: React.FC<PaywallProps> = ({ user, onCancel, onCouponRedeem
             <Crown className="w-8 h-8 text-brand" />
           </div>
           <h1 className="text-2xl font-black text-slate-800 dark:text-white uppercase tracking-tight mb-2">
-            Escolha seu Plano
+            {IS_NATIVE_ANDROID ? 'Planos do Control Frete' : 'Escolha seu Plano'}
           </h1>
           <p className="text-slate-500 font-medium max-w-lg mx-auto">
-            Desbloqueie todo o potencial do Control Frete. <strong>Oferta por tempo limitado.</strong>
+            Desbloqueie todo o potencial do Control Frete.{!IS_NATIVE_ANDROID && <strong> Oferta por tempo limitado.</strong>}
           </p>
         </div>
 
         {IS_NATIVE_ANDROID ? (
           <div className="p-8 md:p-12 text-center">
             <p className="text-slate-600 dark:text-slate-300 max-w-md mx-auto mb-6 leading-relaxed">
-              Para assinar ou gerenciar seu plano PRO, acesse o Control Frete pelo navegador do seu celular ou computador. Sua conta e seus dados continuam os mesmos.
+              Não é possível assinar pelo aplicativo. Os planos PRO e PRO Rotas são contratados no site do Control Frete, com esta mesma conta, e liberam aqui sozinhos.
             </p>
-            <a
-              href="https://www.controlfrete.com.br"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 bg-brand hover:bg-brand-hover text-white px-6 py-3 rounded-xl font-bold uppercase tracking-wide text-sm transition-colors"
-            >
-              Acessar controlfrete.com.br <ExternalLink className="w-4 h-4" />
-            </a>
+            {alreadyRoutes && (
+              <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300" data-testid="app-ja-tem-rotas">
+                Você já tem o PRO Rotas{user.rotasUntil ? ` até ${new Date(user.rotasUntil).toLocaleDateString('pt-BR')}` : ''}.
+              </p>
+            )}
           </div>
         ) : (
         <div className="p-4 md:p-8">

@@ -13,6 +13,8 @@ import {
   formatPhone,
   whatsappUrl,
 } from '../utils/deliveryRoute';
+import { Capacitor } from '@capacitor/core';
+import { saveOrShareFile } from '../utils/saveFile';
 import { PROOF_DAYS, ProofRecord, compressPhoto, deleteProof, getProof, listProofs } from '../utils/proofStore';
 
 export const RouteSheet: React.FC<{ onClose: () => void; children: React.ReactNode; testId?: string; top?: boolean }> = ({ onClose, children, testId, top }) => (
@@ -38,6 +40,15 @@ const useObjectUrl = (blob?: Blob | null) => {
 
 // Abre o WhatsApp com a mensagem pronta. Com foto, usa o "Compartilhar" do celular quando dá.
 export const sendWhatsApp = async (phone: string | undefined, text: string, photo?: Blob | null) => {
+  // No app Android o navegador interno não compartilha arquivo: usa o "Compartilhar" do celular.
+  if (photo && Capacitor.isNativePlatform()) {
+    try {
+      await saveOrShareFile(photo, 'comprovante.jpg', 'Mandar comprovante', text);
+      return;
+    } catch (e) {
+      console.error('Comprovante: falha ao compartilhar a foto', e);
+    }
+  }
   if (photo && typeof navigator !== 'undefined' && navigator.share) {
     try {
       const file = new File([photo], 'comprovante.jpg', { type: photo.type || 'image/jpeg' });

@@ -6,10 +6,11 @@ import type { CornerEditor } from 'scanic';
 import { Camera, Check, ChevronLeft, Crop, Download, FileText, Image as ImageIcon, Loader2, Plus, RotateCw, Share2, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import { useConfirm } from '../contexts/ConfirmContext';
 import { useToast } from '../contexts/ToastContext';
-import { Corners, SCAN_DAYS, fileSizeLabel, safeFileName, scanName } from '../utils/docScan';
+import { Corners, SCAN_DAYS, fileSizeLabel, fullCorners, safeFileName, scanName } from '../utils/docScan';
 import { PageImage, buildScanPdf, findCorners, makeThumb, normalizePhoto, photoToCanvas, renderPage } from '../utils/docScanImage';
 import { ScanRecord, deleteScan, listScans, saveScan } from '../utils/scanStore';
 import { downloadFile, saveOrShareFile } from '../utils/saveFile';
+import { googleScan, prepareGoogleScan } from '../utils/googleScan';
 
 interface Page {
   id: string;
@@ -108,6 +109,8 @@ export const DocumentScanner: React.FC<Props> = ({ userId, client, onBack }) => 
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
   const urls = useRef(new Set<string>());
+  const [googleReady, setGoogleReady] = useState(false);
+  useEffect(() => { prepareGoogleScan().then(setGoogleReady); }, []);
 
   const active = pages.find(p => p.id === activeId) || pages[pages.length - 1];
 
@@ -171,6 +174,36 @@ export const DocumentScanner: React.FC<Props> = ({ userId, client, onBack }) => 
     if (notFound) {
       setActiveId(notFound);
       setAdjusting(notFound);
+    }
+  };
+
+  // Câmera do Google quando o celular tem; senão, a câmera comum.
+  const openCamera = async () => {
+    if (!googleReady) { cameraInput.current?.click(); return; }
+    let shots: Blob[] | null;
+    try {
+      shots = await googleScan();
+    } catch (e) {
+      console.error('Digitalizador: câmera do Google falhou', e);
+      setGoogleReady(false);
+      error('Não deu para abrir esta câmera. Toque de novo para usar a câmera do celular.');
+      return;
+    }
+    if (!shots?.length) return;
+    setBusy('Preparando a nota…');
+    try {
+      for (const shot of shots) {
+        const photo = await normalizePhoto(shot);
+        const canvas = await photoToCanvas(photo);
+        const page = await makePage({ id: newId(), photo, corners: fullCorners(canvas.width, canvas.height), turns: 0, clean: false }, canvas);
+        setPages(prev => [...prev, page]);
+        setActiveId(page.id);
+      }
+    } catch (e) {
+      console.error('Digitalizador: página recusada', e);
+      error('Não consegui abrir a nota digitalizada. Tente de novo.');
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -292,7 +325,7 @@ export const DocumentScanner: React.FC<Props> = ({ userId, client, onBack }) => 
           {touch ? 'Coloque a nota numa mesa mais escura que o papel e tire a foto de cima.' : 'Escolha uma foto da nota. O app recorta e gera o PDF.'}
         </p>
         <div className="space-y-2">
-          {touch && <button onClick={() => cameraInput.current?.click()} className={primary} data-testid="digitalizar-agora"><Camera className="w-5 h-5" /> Digitalizar agora</button>}
+          {touch && <button onClick={openCamera} className={primary} data-testid="digitalizar-agora"><Camera className="w-5 h-5" /> Digitalizar agora</button>}
           <button onClick={() => galleryInput.current?.click()} className={touch ? secondary : primary} data-testid="escolher-foto"><ImageIcon className="w-5 h-5" /> {touch ? 'Escolher da galeria' : 'Escolher foto da nota'}</button>
         </div>
         {recent.length > 0 && (
@@ -343,7 +376,7 @@ export const DocumentScanner: React.FC<Props> = ({ userId, client, onBack }) => 
             <span className="absolute right-0.5 bottom-0.5 bg-blue-600 text-white text-[10px] font-bold rounded px-1">{i + 1}</span>
           </button>
         ))}
-        <button onClick={() => (touch ? cameraInput : galleryInput).current?.click()} className="w-12 h-16 rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center text-[10px] font-bold shrink-0" data-testid="mais-pagina"><Plus className="w-5 h-5" />Página</button>
+        <button onClick={() => (touch ? openCamera() : galleryInput.current?.click())} className="w-12 h-16 rounded-lg border-2 border-dashed border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center text-[10px] font-bold shrink-0" data-testid="mais-pagina"><Plus className="w-5 h-5" />Página</button>
       </div>
       <label className="block">
         <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Nome do arquivo</span>

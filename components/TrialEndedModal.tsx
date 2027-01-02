@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Clock, X, ArrowRight, Lock, Check } from 'lucide-react';
 import { getPlanPrices } from '../utils/blackFriday';
+import { isStoreApp } from '../utils/platform';
 import { FREE_MONTHLY_FREIGHTS, FREE_HISTORY_DAYS } from '../utils/freePlan';
 import { formatCurrency } from '../utils';
 import { whatsNewAlreadySeen } from './WhatsNewModal';
@@ -113,9 +114,9 @@ export const TrialEndedModal: React.FC<TrialEndedModalProps> = ({ trialEndDate, 
                         onClick={() => { close(); onUpgrade(); }}
                         className="w-full py-3.5 font-bold bg-amber-500 hover:bg-amber-600 text-white rounded-2xl shadow-lg shadow-amber-500/20 active:scale-[0.98] flex items-center justify-center gap-2"
                     >
-                        {prices.blackFriday ? `Continuar no PRO com 50% off` : `Continuar no PRO`} <ArrowRight className="w-4 h-4" />
+                        {isStoreApp ? 'Conhecer o PRO' : prices.blackFriday ? `Continuar no PRO com 50% off` : `Continuar no PRO`} <ArrowRight className="w-4 h-4" />
                     </button>
-                    <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+                    <p hidden={isStoreApp} className="text-center text-xs text-slate-500 dark:text-slate-400">
                         Anual por {nb(prices.annual)} (sai {nb(prices.annualPerMonth)} por mês) ou mensal por {nb(prices.monthly)}
                     </p>
                     <button
